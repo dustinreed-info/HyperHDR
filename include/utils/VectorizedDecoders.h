@@ -191,25 +191,48 @@ namespace VECTOR_NV12 {
 		const uint8_t* destEnd
 	)
 	{
+		constexpr ptrdiff_t stepBytes = quarterMode ? 6 : 12;
 		while (dest < destEnd) {
+#if defined(__GNUC__) || defined(__clang__)
+			if (dest + stepBytes * 2 <= destEnd) {
+				const uint32_t ny = currentSourceY[1];
+				const uint32_t nuv = currentSourceUV[1];
+				const uint32_t nbase0 = (nuv & 0x00'00'FF'FFu) << 8;
+				const uint32_t nbase1 = (nuv & 0xFF'FF'00'00u) >> 8;
+				__builtin_prefetch(&lutBuffer[(nbase0 | (ny & 0xFFu)) * 3], 0, 0);
+				if constexpr (!quarterMode)
+					__builtin_prefetch(&lutBuffer[(nbase0 | ((ny >> 8) & 0xFFu)) * 3], 0, 0);
+				__builtin_prefetch(&lutBuffer[(nbase1 | ((ny >> 16) & 0xFFu)) * 3], 0, 0);
+				if constexpr (!quarterMode)
+					__builtin_prefetch(&lutBuffer[(nbase1 | (ny >> 24)) * 3], 0, 0);
+			}
+#endif
 			const uint32_t y = *(currentSourceY++);
 			const uint32_t uv = *(currentSourceUV++);
 
-			const uint32_t y00 = (y & 0xFF);
-			const uint32_t y01 = (y >> 8) & 0xFF;
-			const uint32_t base0 = (uv & 0x00'00'FF'FF) << 8;
+			const uint32_t y00 = (y & 0xFFu);
+			const uint32_t y01 = (y >> 8) & 0xFFu;
+			const uint32_t base0 = (uv & 0x00'00'FF'FFu) << 8;
 
-			const uint32_t y10 = (y >> 16) & 0xFF;
+			const uint32_t y10 = (y >> 16) & 0xFFu;
 			const uint32_t y11 = (y >> 24);
-			const uint32_t base1 = (uv & 0xFF'FF'00'00) >> 8;
+			const uint32_t base1 = (uv & 0xFF'FF'00'00u) >> 8;
 
-			*reinterpret_cast<uint32_t*>(dest) = *reinterpret_cast<const uint32_t*>(&lutBuffer[(base0 | y00) * 3]); dest += 3;
+			const uint32_t p00 = *reinterpret_cast<const uint32_t*>(&lutBuffer[(base0 | y00) * 3]);
+			*reinterpret_cast<uint32_t*>(dest) = p00; dest += 3;
 			if constexpr (!quarterMode)
-				{*reinterpret_cast<uint32_t*>(dest) = *reinterpret_cast<const uint32_t*>(&lutBuffer[(base0 | y01) * 3]); dest += 3;}
+			{
+				const uint32_t p01 = (y01 == y00) ? p00 : *reinterpret_cast<const uint32_t*>(&lutBuffer[(base0 | y01) * 3]);
+				*reinterpret_cast<uint32_t*>(dest) = p01; dest += 3;
+			}
 
-			*reinterpret_cast<uint32_t*>(dest) = *reinterpret_cast<const uint32_t*>(&lutBuffer[(base1 | y10) * 3]); dest += 3;
+			const uint32_t p10 = *reinterpret_cast<const uint32_t*>(&lutBuffer[(base1 | y10) * 3]);
+			*reinterpret_cast<uint32_t*>(dest) = p10; dest += 3;
 			if constexpr (!quarterMode)
-				{*reinterpret_cast<uint32_t*>(dest) = *reinterpret_cast<const uint32_t*>(&lutBuffer[(base1 | y11) * 3]); dest += 3;}
+			{
+				const uint32_t p11 = (y11 == y10) ? p10 : *reinterpret_cast<const uint32_t*>(&lutBuffer[(base1 | y11) * 3]);
+				*reinterpret_cast<uint32_t*>(dest) = p11; dest += 3;
+			}
 		}	
 	}
 }

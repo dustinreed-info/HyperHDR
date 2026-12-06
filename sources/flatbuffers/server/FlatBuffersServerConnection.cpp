@@ -114,19 +114,19 @@ void FlatBuffersServerConnection::readyRead()
 
 		if (_incomingSize == 0)
 		{
-			QByteArray sizeArr;
+			uint8_t sizeArr[4];
 			if (_socket != nullptr && _socket->bytesAvailable() >= 4)
-				sizeArr = _socket->read(4);
+				_socket->read(reinterpret_cast<char*>(sizeArr), 4);
 			else if (_domain != nullptr && _domain->bytesAvailable() >= 4)
-				sizeArr = _domain->read(4);
+				_domain->read(reinterpret_cast<char*>(sizeArr), 4);
 			else
 				return;
 
 			_incomingSize =
-				((sizeArr[0] << 24) & 0xFF000000) |
-				((sizeArr[1] << 16) & 0x00FF0000) |
-				((sizeArr[2] << 8) & 0x0000FF00) |
-				((sizeArr[3]) & 0x000000FF);
+				(static_cast<uint32_t>(sizeArr[0]) << 24) |
+				(static_cast<uint32_t>(sizeArr[1]) << 16) |
+				(static_cast<uint32_t>(sizeArr[2]) << 8) |
+				static_cast<uint32_t>(sizeArr[3]);
 
 			if (_incomingSize > 10000000 || _incomingSize == 0)
 			{
