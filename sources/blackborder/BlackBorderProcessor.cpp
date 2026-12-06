@@ -123,31 +123,37 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown
 		&& (newDetectedBorder.horizontalSize > 0 || newDetectedBorder.verticalSize > 0))
 	{
-		const bool hasActiveCrop = !_currentBorder.unknown
-			&& (_currentBorder.horizontalSize > 0 || _currentBorder.verticalSize > 0);
-		if (hasActiveCrop
-			&& newDetectedBorder.horizontalSize >= _currentBorder.horizontalSize
-			&& newDetectedBorder.verticalSize >= _currentBorder.verticalSize)
+		constexpr int MIN_PROTECTED_BAR = 8;
+		const bool hProtected = !_currentBorder.unknown && _currentBorder.horizontalSize > MIN_PROTECTED_BAR;
+		const bool vProtected = !_currentBorder.unknown && _currentBorder.verticalSize > MIN_PROTECTED_BAR;
+		const bool hasProtectedBar = hProtected || vProtected;
+		if (hasProtectedBar
+			&& (!hProtected || newDetectedBorder.horizontalSize >= _currentBorder.horizontalSize)
+			&& (!vProtected || newDetectedBorder.verticalSize >= _currentBorder.verticalSize)
+			&& (hProtected || newDetectedBorder.horizontalSize <= MIN_PROTECTED_BAR)
+			&& (vProtected || newDetectedBorder.verticalSize <= MIN_PROTECTED_BAR))
 		{
-			// Once a letterbox/pillarbox crop is active, darker frames measure a deeper bar (>= current):
-			// treat them as consistent with the active bar so dark pans neither over-crop nor unlock.
+			// Once a real letterbox/pillarbox crop (>8px) is active, darker frames measure a deeper bar
+			// on that same axis: keep the active crop locked without blocking a real bar on the other axis.
 			_previousDetectedBorder = _currentBorder;
 			++_consistentCnt;
 			_inconsistentCnt = 0;
 			return false;
 		}
-		const bool prevHasCrop = !_previousDetectedBorder.unknown
-			&& (_previousDetectedBorder.horizontalSize > 0 || _previousDetectedBorder.verticalSize > 0);
-		const bool sameAxes = (newDetectedBorder.horizontalSize > 0) == (_previousDetectedBorder.horizontalSize > 0)
-			&& (newDetectedBorder.verticalSize > 0) == (_previousDetectedBorder.verticalSize > 0);
-		const bool refiningSmaller = !hasActiveCrop
-			|| (_previousDetectedBorder.horizontalSize < _currentBorder.horizontalSize
-				|| _previousDetectedBorder.verticalSize < _currentBorder.verticalSize);
-		if (prevHasCrop && sameAxes && refiningSmaller)
+		const bool prevHasBar = !_previousDetectedBorder.unknown
+			&& (_previousDetectedBorder.horizontalSize > MIN_PROTECTED_BAR || _previousDetectedBorder.verticalSize > MIN_PROTECTED_BAR);
+		const bool sameRealAxes = (newDetectedBorder.horizontalSize > MIN_PROTECTED_BAR) == (_previousDetectedBorder.horizontalSize > MIN_PROTECTED_BAR)
+			&& (newDetectedBorder.verticalSize > MIN_PROTECTED_BAR) == (_previousDetectedBorder.verticalSize > MIN_PROTECTED_BAR);
+		const bool canAcquireOrRefine = !hasProtectedBar
+			|| (newDetectedBorder.horizontalSize > MIN_PROTECTED_BAR && !hProtected)
+			|| (newDetectedBorder.verticalSize > MIN_PROTECTED_BAR && !vProtected)
+			|| (hProtected && _previousDetectedBorder.horizontalSize < _currentBorder.horizontalSize)
+			|| (vProtected && _previousDetectedBorder.verticalSize < _currentBorder.verticalSize);
+		if (prevHasBar && sameRealAxes && canAcquireOrRefine)
 		{
 			// While acquiring or refining a bar during moving/dark scenes, dark shadows fluctuate the
 			// measured edge deeper than the true picture edge. Keep advancing consistency and tighten
-			// each active axis down to the smallest positive border seen in the streak.
+			// each axis down to the smallest border seen in the streak.
 			if (newDetectedBorder.horizontalSize < _previousDetectedBorder.horizontalSize)
 				_previousDetectedBorder.horizontalSize = newDetectedBorder.horizontalSize;
 			if (newDetectedBorder.verticalSize < _previousDetectedBorder.verticalSize)
