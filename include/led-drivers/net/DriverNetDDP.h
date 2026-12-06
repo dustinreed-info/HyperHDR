@@ -32,6 +32,7 @@ protected:
 
 	std::vector<uint8_t> _rgbwBuffer;
 	std::vector<uint8_t> _ddpFrame;
+	uint8_t _sequenceNum{ 0 };
 
 	static bool isRegistered;
 };
