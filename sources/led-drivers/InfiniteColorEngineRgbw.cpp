@@ -63,6 +63,8 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 	constexpr double motionThreshold = 0.01 / 255.0;
 
 	float actualMotionThreshold = (currentInterval > 0 && currentInterval < 17) ? motionThreshold * (currentInterval / 17.0): motionThreshold;
+	if (currentInterval > 0 && currentInterval <= 10)
+		actualMotionThreshold = 0.0f; // >=100 Hz: keep slow-gradient temporal dithering active (50-60 Hz cycle is invisible)
 	bool customWhite = linalg::minelem(whitePointRgb) < 0.99999f || linalg::maxelem(whitePointRgb) > 1.00001f;
 	float invWhiteMixerMian255 = (255.0f - whiteMixerThreshold255);
 	invWhiteMixerMian255 = (invWhiteMixerMian255 > denom) ? 1.0f / invWhiteMixerMian255 : 0.0f;
@@ -83,7 +85,8 @@ byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDS
 		return (x > 0) - (x < 0);
 	};
 
-	if (state.last_input == rgbCalibrated) {
+	const bool highRefreshDither = (motionThreshold <= 0.0f);
+	if (!highRefreshDither && state.last_input == rgbCalibrated) {
 		state.error = float3{ 0.0f };
 		return state.last_sent_bytes;
 	}
@@ -98,7 +101,7 @@ byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDS
 	const float3 diffAbs = linalg::abs(diff);
 	const int    diffMaxIndex = linalg::argmax(diffAbs);
 	const int8_t newFlow = signFun(diff[diffMaxIndex]);	
-	bool enableDithering = ((std::exchange(state.flow_control, newFlow) == newFlow) && diffAbs[diffMaxIndex] >= motionThreshold);
+	bool enableDithering = highRefreshDither || ((std::exchange(state.flow_control, newFlow) == newFlow) && diffAbs[diffMaxIndex] >= motionThreshold);
 
 	const float3 input255 = (enableDithering) ? rgbCalibrated * 255.0f + state.error : rgbCalibrated * 255.0f;
 	float4 target4;

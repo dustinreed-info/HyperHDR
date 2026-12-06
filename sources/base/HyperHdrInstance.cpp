@@ -339,7 +339,15 @@ void HyperHdrInstance::setSmoothing(int time)
 	{
 		QJsonObject tempSettings = tempDoc.object();
 		if (time >= 25)
+		{
 			tempSettings["time_ms"] = QJsonValue(time);
+			if (tempSettings["type"].toString() == "HybridInterpolator" && time <= 45)
+			{
+				tempSettings["stiffness"] = 350;
+				tempSettings["damping"] = 38;
+				tempSettings["y_limit"] = 0.06;
+			}
+		}
 		tempDoc.setObject(tempSettings);
 		emit SignalInstanceSettingsChanged(settings::type::SMOOTHING, tempDoc);
 	}
