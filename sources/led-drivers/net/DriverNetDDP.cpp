@@ -123,8 +123,6 @@ int DriverNetDDP::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 
 int DriverNetDDP::writeFiniteColors(bool isRgbw, const int ledsNumber, const std::vector<ColorRgb>& ledValues)
 {
-	static uint8_t sequenceNum = 0;
-
 	if (isRgbw && ledValues.size() == 0 && static_cast<int>(_rgbwBuffer.size()) != ledsNumber * 4) {
 		Error(_log, "RGBW colors were not provided");
 		return 0;
@@ -153,7 +151,7 @@ int DriverNetDDP::writeFiniteColors(bool isRgbw, const int ledsNumber, const std
 	size_t realRgbSize = std::min<size_t>(end - start, maxColorsInUdpFrame);
 	
 	_ddpFrame.reserve(realRgbSize + ddpHeaderOverhead);
-	sequenceNum = (sequenceNum % 0x0F) + 1;
+	_sequenceNum = (_sequenceNum % 0x0F) + 1;
 
 	while (start < end)
 	{		
@@ -165,7 +163,7 @@ int DriverNetDDP::writeFiniteColors(bool isRgbw, const int ledsNumber, const std
 		// Bajt 0: Flags (V1: 0x40 | Push: 0x01 = 0x41)
 		_ddpFrame[0] = (isLast) ? 0x41 : 0x40;
 		// Bajt 1: Sequence (0x00-0x0F)		
-		_ddpFrame[1] = sequenceNum;
+		_ddpFrame[1] = _sequenceNum;
 		// Bajt 2: Data Type (RGB = 0x0B, RGBW = 0x1B)
 		_ddpFrame[2] = (isRgbw) ? 0x1B : 0x0B;
 		// Bajt 3: Destination ID
