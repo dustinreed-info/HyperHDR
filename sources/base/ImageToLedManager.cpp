@@ -97,11 +97,17 @@ void ImageToLedManager::handleSettingsUpdate(settings::type type, const QJsonDoc
 	if (type == settings::type::COLOR)
 	{
 		const QJsonObject& obj = config.object();
-		int newType = mappingTypeToInt(obj["imageToLedMappingType"].toString());
-		setLedMappingType(newType);
+		if (obj.contains("imageToLedMappingType"))
+		{
+			int newType = mappingTypeToInt(obj["imageToLedMappingType"].toString());
+			setLedMappingType(newType);
+		}
 
-		bool newSparse = obj["sparse_processing"].toBool(false);
-		setSparseProcessing(newSparse);
+		if (obj.contains("sparse_processing"))
+		{
+			bool newSparse = obj["sparse_processing"].toBool(false);
+			setSparseProcessing(newSparse);
+		}
 	}
 }
 
