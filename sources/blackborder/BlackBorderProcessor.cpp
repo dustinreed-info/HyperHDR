@@ -120,26 +120,38 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	//	std::cout << "c: " << setw(2) << _currentBorder.verticalSize << " " << setw(2) << _currentBorder.horizontalSize << " p: " << setw(2) << _previousDetectedBorder.verticalSize << " " << setw(2) << _previousDetectedBorder.horizontalSize << " n: " << setw(2) << newDetectedBorder.verticalSize << " " << setw(2) << newDetectedBorder.horizontalSize << " c:i " << setw(2) << _consistentCnt << ":" << setw(2) << _inconsistentCnt << std::endl;
 
 		// set the consistency counter
-	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown && newDetectedBorder.horizontalSize > 0)
+	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown
+		&& (newDetectedBorder.horizontalSize > 0 || newDetectedBorder.verticalSize > 0))
 	{
-		const bool hasActiveLetterbox = !_currentBorder.unknown && _currentBorder.horizontalSize > 0;
-		if (hasActiveLetterbox && newDetectedBorder.horizontalSize >= _currentBorder.horizontalSize)
+		const bool hasActiveCrop = !_currentBorder.unknown
+			&& (_currentBorder.horizontalSize > 0 || _currentBorder.verticalSize > 0);
+		if (hasActiveCrop
+			&& newDetectedBorder.horizontalSize >= _currentBorder.horizontalSize
+			&& newDetectedBorder.verticalSize >= _currentBorder.verticalSize)
 		{
-			// Once a letterbox crop is active, darker frames measure a deeper bar (>= current):
+			// Once a letterbox/pillarbox crop is active, darker frames measure a deeper bar (>= current):
 			// treat them as consistent with the active bar so dark pans neither over-crop nor unlock.
 			_previousDetectedBorder = _currentBorder;
 			++_consistentCnt;
 			_inconsistentCnt = 0;
 			return false;
 		}
-		if (!_previousDetectedBorder.unknown && _previousDetectedBorder.horizontalSize > 0
-			&& (!hasActiveLetterbox || _previousDetectedBorder.horizontalSize < _currentBorder.horizontalSize))
+		const bool prevHasCrop = !_previousDetectedBorder.unknown
+			&& (_previousDetectedBorder.horizontalSize > 0 || _previousDetectedBorder.verticalSize > 0);
+		const bool sameAxes = (newDetectedBorder.horizontalSize > 0) == (_previousDetectedBorder.horizontalSize > 0)
+			&& (newDetectedBorder.verticalSize > 0) == (_previousDetectedBorder.verticalSize > 0);
+		const bool refiningSmaller = !hasActiveCrop
+			|| (_previousDetectedBorder.horizontalSize < _currentBorder.horizontalSize
+				|| _previousDetectedBorder.verticalSize < _currentBorder.verticalSize);
+		if (prevHasCrop && sameAxes && refiningSmaller)
 		{
-			// While acquiring or refining a letterbox bar during moving/dark scenes, dark shadows
-			// fluctuate the measured edge deeper than the true picture edge. Keep advancing consistency
-			// and tighten the candidate down to the smallest positive border seen in the streak.
+			// While acquiring or refining a bar during moving/dark scenes, dark shadows fluctuate the
+			// measured edge deeper than the true picture edge. Keep advancing consistency and tighten
+			// each active axis down to the smallest positive border seen in the streak.
 			if (newDetectedBorder.horizontalSize < _previousDetectedBorder.horizontalSize)
-				_previousDetectedBorder = newDetectedBorder;
+				_previousDetectedBorder.horizontalSize = newDetectedBorder.horizontalSize;
+			if (newDetectedBorder.verticalSize < _previousDetectedBorder.verticalSize)
+				_previousDetectedBorder.verticalSize = newDetectedBorder.verticalSize;
 			++_consistentCnt;
 			_inconsistentCnt = 0;
 			if (_consistentCnt >= _borderSwitchCnt)

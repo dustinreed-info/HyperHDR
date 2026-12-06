@@ -227,15 +227,45 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 	const unsigned bottomLeft = top[0], bottomRight = top[TOP_COLUMNS - 1];
 
 	const unsigned lastRow = image.height() - 1;
+	int firstNonBlackY = -1;
 	for (unsigned y = 0; y < image.height() / 3; ++y)
 	{
+		bool found = !isBlack(image(bottomLeft, lastRow - y)) || !isBlack(image(bottomRight, lastRow - y));
 		for (unsigned x : top)
+		{
+			if (found) break;
 			if (!isBlack(image(x, y)))
-				return { false, int(y), 0 };
-		if (!isBlack(image(bottomLeft, lastRow - y)) || !isBlack(image(bottomRight, lastRow - y)))
-			return { false, int(y), 0 };
+				found = true;
+		}
+		if (found)
+		{
+			firstNonBlackY = int(y);
+			break;
+		}
 	}
-	return unknownBorder;
+	if (firstNonBlackY == -1)
+		return unknownBorder;
+
+	// Also detect 4:3 pillarbox side bars across mid-frame rows (25%, 50%, 75%)
+	// so classic TV and retro content lights the left and right edges too.
+	const unsigned lastCol = image.width() - 1;
+	const unsigned y25 = image.height() / 4;
+	const unsigned y50 = image.height() / 2;
+	const unsigned y75 = (image.height() * 3) / 4;
+	int firstNonBlackX = -1;
+	for (unsigned x = 0; x < image.width() / 3; ++x)
+	{
+		if (!isBlack(image(x, y25)) || !isBlack(image(x, y50)) || !isBlack(image(x, y75))
+			|| !isBlack(image(lastCol - x, y25)) || !isBlack(image(lastCol - x, y50)) || !isBlack(image(lastCol - x, y75)))
+		{
+			firstNonBlackX = int(x);
+			break;
+		}
+	}
+	if (firstNonBlackX == -1)
+		return unknownBorder;
+
+	return { false, firstNonBlackY, firstNonBlackX };
 }
 
 ///
