@@ -338,7 +338,7 @@ void HyperHdrInstance::setSmoothing(int time)
 	if (tempDoc.isObject())
 	{
 		QJsonObject tempSettings = tempDoc.object();
-		if (time > 0)
+		if (time >= 25)
 			tempSettings["time_ms"] = QJsonValue(time);
 		tempDoc.setObject(tempSettings);
 		emit SignalInstanceSettingsChanged(settings::type::SMOOTHING, tempDoc);

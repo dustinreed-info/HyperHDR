@@ -19,7 +19,7 @@
 		},
 		"time": {
 			"type" : "integer",
-			"minimum" : 25,
+			"minimum" : 0,
 			"maximum" : 5000,
 			"required": true
 		}
