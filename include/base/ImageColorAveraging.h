@@ -30,7 +30,8 @@ namespace hyperhdr
 			const unsigned verticalBorder,
 			const quint8 instanceIndex,
 			const std::vector<LedString::Led>& leds,
-			const bool subtitleFilter = false);
+			const bool subtitleFilter = false,
+			const float edgeGradient = 0.0f);
 
 		unsigned width() const;
 		unsigned height() const;
@@ -51,16 +52,19 @@ namespace hyperhdr
 		const unsigned _verticalBorder;
 		int _mappingType;
 		const bool _subtitleFilter;
+		const float _edgeGradient;
 
 		std::vector<std::vector<uint32_t>> _colorsMap;
+		std::vector<std::vector<uint8_t>> _weightsMap;
+		std::vector<uint64_t> _weightSums;
 		std::vector<bool> _bottomEdge; // LED samples the bottom edge, where subtitles are drawn
 		std::vector<bool> _bottomCenter; // bottom LED in the middle 70% of the width, where captions are drawn
 		mutable std::vector<uint8_t> _subtitleHold; // frames the subtitle filter stays engaged per LED
 		mutable std::vector<uint8_t> _subtitleMode; // 1: dark-scene text, 2: bright-scene white text
 		std::map<int, std::vector<uint32_t>> _colorGroups;
 
-		linalg::aliases::float3 calcMulticolorForLeds(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors) const;
-		linalg::aliases::float3 calcSubtitleFilteredColor(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors, bool center, uint8_t& hold, uint8_t& mode) const;
+		linalg::aliases::float3 calcMulticolorForLeds(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors, const std::vector<uint8_t>& weights, uint64_t weightSum) const;
+		linalg::aliases::float3 calcSubtitleFilteredColor(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors, const std::vector<uint8_t>& weights, uint64_t weightSum, bool center, uint8_t& hold, uint8_t& mode) const;
 		linalg::aliases::float3 calcUnicolorForLeds(const Image<ColorRgb>& image) const;
 	};
 }

@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <ranges>
 #include <iterator>
 
@@ -49,14 +50,18 @@ ImageColorAveraging::ImageColorAveraging(
 				const unsigned verticalBorder,
 				const quint8 /*instanceIndex*/,
 				const std::vector<LedString::Led>& leds,
-				const bool subtitleFilter)
+				const bool subtitleFilter,
+				const float edgeGradient)
 	: _width(width)
 	, _height(height)
 	, _sparseProcessing(sparseProcessing)
 	, _horizontalBorder(horizontalBorder)
 	, _verticalBorder(verticalBorder)
 	, _subtitleFilter(subtitleFilter)
+	, _edgeGradient(std::clamp(edgeGradient, 0.0f, 1.0f))
 	, _colorsMap()
+	, _weightsMap()
+	, _weightSums()
 	, _colorGroups()
 {
 	Q_ASSERT(_width > 2 * _verticalBorder);
@@ -67,6 +72,8 @@ ImageColorAveraging::ImageColorAveraging(
 	_mappingType = mappingType;
 
 	_colorsMap.reserve(leds.size());
+	_weightsMap.reserve(leds.size());
+	_weightSums.reserve(leds.size());
 	_bottomEdge.reserve(leds.size());
 	for (const LedString::Led& led : leds)
 	{
@@ -94,6 +101,8 @@ ImageColorAveraging::ImageColorAveraging(
 		if ((led.maxX_frac - led.minX_frac) < 1e-6 || (led.maxY_frac - led.minY_frac) < 1e-6)
 		{
 			_colorsMap.emplace_back();
+			_weightsMap.emplace_back();
+			_weightSums.push_back(0);
 			continue;
 		}
 
@@ -128,24 +137,82 @@ ImageColorAveraging::ImageColorAveraging(
 		}
 
 		const int32_t increment = (sparseIndexes) ? 2 : 1;
+		const bool useWeights = (_edgeGradient > 0.001f);
+		const bool nearTop = (led.minY_frac <= 0.02);
+		const bool nearBottom = (led.maxY_frac >= 0.98);
+		const bool nearLeft = (led.minX_frac <= 0.02);
+		const bool nearRight = (led.maxX_frac >= 0.98);
+		const float spanX = static_cast<float>(std::max<int32_t>(1, maxXLedCount - 1 - minX_idx));
+		const float spanY = static_cast<float>(std::max<int32_t>(1, maxYLedCount - 1 - minY_idx));
 
-		totalCount += _colorsMap.emplace_back([&]{
-			std::vector<uint32_t> ledColor;
-			if (!led.disabled)
+		std::vector<uint32_t> ledColor;
+		std::vector<uint8_t> ledWeights;
+		uint64_t weightSum = 0;
+		if (!led.disabled)
+		{
+			const size_t estSize = (sparseIndexes)
+				? ((static_cast<unsigned long long>(realYLedCount / 2)) + (realYLedCount % 2)) * ((realXLedCount / 2) + (realXLedCount % 2))
+				: totalSize;
+			ledColor.reserve(estSize);
+			if (useWeights)
+				ledWeights.reserve(estSize);
+
+			for (int32_t y = minY_idx; y < maxYLedCount; y += increment)
 			{
-				ledColor.reserve((sparseIndexes) ? ((static_cast<unsigned long long>(realYLedCount / 2)) + (realYLedCount % 2)) * ((realXLedCount / 2) + (realXLedCount % 2)) : totalSize);
-
-				for (int32_t y = minY_idx; y < maxYLedCount; y += increment)
+				const float v = std::clamp(static_cast<float>(y - minY_idx) / spanY, 0.0f, 1.0f);
+				for (int32_t x = minX_idx; x < maxXLedCount; x += increment)
 				{
-					for (int32_t x = minX_idx; x < maxXLedCount; x += increment)
+					push_back_index(ledColor, y * width + x);
+					if (useWeights)
 					{
-						push_back_index(ledColor, y * width + x);
+						const float u = std::clamp(static_cast<float>(x - minX_idx) / spanX, 0.0f, 1.0f);
+						float d = 0.0f;
+						float a = 0.0f;
+						if (nearTop && !nearBottom && !nearLeft && !nearRight)
+						{
+							d = v;
+							a = std::fabs(2.0f * u - 1.0f);
+						}
+						else if (nearBottom && !nearTop && !nearLeft && !nearRight)
+						{
+							d = 1.0f - v;
+							a = std::fabs(2.0f * u - 1.0f);
+						}
+						else if (nearLeft && !nearRight && !nearTop && !nearBottom)
+						{
+							d = u;
+							a = std::fabs(2.0f * v - 1.0f);
+						}
+						else if (nearRight && !nearLeft && !nearTop && !nearBottom)
+						{
+							d = 1.0f - u;
+							a = std::fabs(2.0f * v - 1.0f);
+						}
+						else if ((nearTop != nearBottom) && (nearLeft != nearRight))
+						{
+							const float dx = nearLeft ? u : (1.0f - u);
+							const float dy = nearTop ? v : (1.0f - v);
+							d = std::min(dx, dy);
+							a = std::max(dx, dy);
+						}
+						else
+						{
+							a = std::clamp(std::hypot(2.0f * u - 1.0f, 2.0f * v - 1.0f), 0.0f, 1.0f);
+						}
+						const float wDepth = (1.0f - _edgeGradient) + _edgeGradient * (0.08f + 0.92f * (1.0f - d) * (1.0f - d));
+						const float wAlong = (1.0f - _edgeGradient) + _edgeGradient * (0.35f + 0.65f * (1.0f - a * a));
+						const uint8_t w = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(std::lround(1.0f + 15.0f * wDepth * wAlong)), 1, 16));
+						ledWeights.push_back(w);
+						weightSum += w;
 					}
 				}
 			}
-			return ledColor;
-		}()).size();
-		totalCapasity += _colorsMap.back().capacity();
+		}
+		totalCount += ledColor.size();
+		totalCapasity += ledColor.capacity();
+		_colorsMap.push_back(std::move(ledColor));
+		_weightsMap.push_back(std::move(ledWeights));
+		_weightSums.push_back(weightSum);
 
 		if (led.group > 0)
 		{
@@ -162,6 +229,16 @@ ImageColorAveraging::ImageColorAveraging(
 				);
 
 				source_vec.clear();
+
+				if (!_weightsMap.back().empty())
+				{
+					auto& dest_w = _weightsMap[master];
+					auto& source_w = _weightsMap.back();
+					dest_w.insert(dest_w.end(), source_w.begin(), source_w.end());
+					source_w.clear();
+					_weightSums[master] += _weightSums.back();
+					_weightSums.back() = 0;
+				}
 			}
 			_colorGroups[led.group].push_back(ledIndex);
 		}
@@ -224,9 +301,9 @@ void ImageColorAveraging::getMulticolorForLeds(std::vector<float3>& ledColors, c
 	for (size_t i = 0; i < _colorsMap.size(); ++i)
 	{
 		if (_subtitleFilter && _bottomEdge[i])
-			ledColors.push_back(calcSubtitleFilteredColor(image, _colorsMap[i], _bottomCenter[i], _subtitleHold[i], _subtitleMode[i]));
+			ledColors.push_back(calcSubtitleFilteredColor(image, _colorsMap[i], _weightsMap[i], _weightSums[i], _bottomCenter[i], _subtitleHold[i], _subtitleMode[i]));
 		else
-			ledColors.push_back(calcMulticolorForLeds(image, _colorsMap[i]));
+			ledColors.push_back(calcMulticolorForLeds(image, _colorsMap[i], _weightsMap[i], _weightSums[i]));
 	}
 }
 
@@ -238,7 +315,7 @@ void ImageColorAveraging::getMulticolorForLeds(std::vector<float3>& ledColors, c
 // Bright scenes (middle of the bottom edge only, where captions are drawn): a minority of pixels
 // much brighter than the area's median is caption text; leave it out. Large light areas are kept.
 // Once engaged, the filter is held for a few frames so new words or scrolling lines cannot flash.
-float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors, bool center, uint8_t& hold, uint8_t& mode) const
+float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors, const std::vector<uint8_t>& weights, uint64_t weightSum, bool center, uint8_t& hold, uint8_t& mode) const
 {
 	constexpr uint8_t HOLD_FRAMES = 12;
 	constexpr uint8_t DARK_TEXT = 1, BRIGHT_TEXT = 2;
@@ -294,24 +371,38 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 	else
 		hold = 0;
 	if (hold == 0)
-		return calcMulticolorForLeds(image, colors);
+		return calcMulticolorForLeds(image, colors, weights, weightSum);
 
 	linalg::vec<uint_fast64_t, 3> sumLinear(0, 0, 0);
-	size_t kept = 0;
-	for (const uint32_t offset : colors)
+	uint64_t keptWeight = 0;
+	const bool weighted = (!weights.empty() && weights.size() == colors.size());
+	for (size_t k = 0; k < colors.size(); ++k)
 	{
+		const uint32_t offset = colors[k];
 		const unsigned r = imgData[offset], g = imgData[offset + 1], b = imgData[offset + 2];
 		if (mode == DARK_TEXT ? isDarkText(r, g, b) : (isBrightText(r, g, b) || isTextEdge(offset, r, g, b)))
 			continue;
-		sumLinear += InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
-		kept++;
+		const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
+		if (weighted)
+		{
+			const uint_fast64_t w = weights[k];
+			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * w;
+			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * w;
+			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * w;
+			keptWeight += w;
+		}
+		else
+		{
+			sumLinear += lin;
+			keptWeight++;
+		}
 	}
-	if (kept == 0)
-		return calcMulticolorForLeds(image, colors);
-	return (static_cast<float3>(sumLinear) / static_cast<float>(kept)) / 65535.0f;
+	if (keptWeight == 0)
+		return calcMulticolorForLeds(image, colors, weights, weightSum);
+	return (static_cast<float3>(sumLinear) / static_cast<float>(keptWeight)) / 65535.0f;
 }
 
-float3 ImageColorAveraging::calcMulticolorForLeds(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors) const
+float3 ImageColorAveraging::calcMulticolorForLeds(const Image<ColorRgb>& image, const std::vector<uint32_t>& colors, const std::vector<uint8_t>& weights, uint64_t weightSum) const
 {
 	if (colors.empty())
 	{
@@ -321,6 +412,23 @@ float3 ImageColorAveraging::calcMulticolorForLeds(const Image<ColorRgb>& image, 
 	linalg::vec<uint_fast64_t, 3> sumLinear(0, 0, 0);
 
 	const uint8_t* imgData = image.rawMem();
+
+	if (!weights.empty() && weights.size() == colors.size() && weightSum > 0)
+	{
+		const uint32_t* cPtr = colors.data();
+		const uint8_t* wPtr = weights.data();
+		const size_t n = colors.size();
+		for (size_t k = 0; k < n; ++k)
+		{
+			const uint32_t colorOffset = cPtr[k];
+			const uint_fast64_t w = wPtr[k];
+			const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(imgData[colorOffset], imgData[colorOffset + 1], imgData[colorOffset + 2]));
+			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * w;
+			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * w;
+			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * w;
+		}
+		return (static_cast<float3>(sumLinear) / static_cast<float>(weightSum)) / 65535.0f;
+	}
 
 	for (const uint32_t colorOffset : colors)
 	{		

@@ -50,7 +50,8 @@ void ImageToLedManager::registerProcessingUnit(
 			verticalBorder,
 			_instanceIndex,
 			_ledString.leds(),
-			_subtitleFilter);
+			_subtitleFilter,
+			_edgeGradient);
 	else
 		_colorAveraging = nullptr;
 }
@@ -98,20 +99,43 @@ void ImageToLedManager::handleSettingsUpdate(settings::type type, const QJsonDoc
 	if (type == settings::type::COLOR)
 	{
 		const QJsonObject& obj = config.object();
-		int newType = mappingTypeToInt(obj["imageToLedMappingType"].toString());
-		setLedMappingType(newType);
-
-		bool newSparse = obj["sparse_processing"].toBool(false);
-		setSparseProcessing(newSparse);
-
-		const bool newSubtitleFilter = obj["subtitle_filter"].toBool(false);
-		if (newSubtitleFilter != _subtitleFilter)
+		if (obj.contains("imageToLedMappingType"))
 		{
-			_subtitleFilter = newSubtitleFilter;
-			Info(_log, "Subtitle filter: {:s}", (_subtitleFilter) ? "enabled" : "disabled");
-			if (_colorAveraging != nullptr)
-				registerProcessingUnit(_colorAveraging->width(), _colorAveraging->height(), 0, 0);
+			int newType = mappingTypeToInt(obj["imageToLedMappingType"].toString());
+			setLedMappingType(newType);
 		}
+
+		if (obj.contains("sparse_processing"))
+		{
+			bool newSparse = obj["sparse_processing"].toBool(false);
+			setSparseProcessing(newSparse);
+		}
+
+		bool needRebuild = false;
+		if (obj.contains("subtitle_filter"))
+		{
+			const bool newSubtitleFilter = obj["subtitle_filter"].toBool(false);
+			if (newSubtitleFilter != _subtitleFilter)
+			{
+				_subtitleFilter = newSubtitleFilter;
+				Info(_log, "Subtitle filter: {:s}", (_subtitleFilter) ? "enabled" : "disabled");
+				needRebuild = true;
+			}
+		}
+
+		if (obj.contains("edge_gradient"))
+		{
+			const float newEdgeGradient = std::clamp(static_cast<float>(obj["edge_gradient"].toDouble(0.0)), 0.0f, 1.0f);
+			if (std::fabs(newEdgeGradient - _edgeGradient) > 1e-4f)
+			{
+				_edgeGradient = newEdgeGradient;
+				Info(_log, "Edge gradient priority: {:0.2f}", _edgeGradient);
+				needRebuild = true;
+			}
+		}
+
+		if (needRebuild && _colorAveraging != nullptr)
+			registerProcessingUnit(_colorAveraging->width(), _colorAveraging->height(), _colorAveraging->horizontalBorder(), _colorAveraging->verticalBorder());
 	}
 }
 

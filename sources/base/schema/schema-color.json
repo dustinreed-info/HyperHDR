@@ -33,6 +33,18 @@
 			"default" : false,
 			"propertyOrder" : 2
 		},
+		"edge_gradient" :
+		{
+			"type" : "number",
+			"format": "stepper",
+			"step" : 0.05,
+			"title" : "Edge gradient priority",
+			"minimum" : 0,
+			"maximum" : 1.0,
+			"default" : 0.0,
+			"required" : false,
+			"propertyOrder" : 2
+		},
 		"channelAdjustment" :
 		{
 			"type" : "array",

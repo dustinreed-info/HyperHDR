@@ -66,4 +66,5 @@ private:
 	int		_mappingType;
 	bool	_sparseProcessing;
 	bool	_subtitleFilter = false;
+	float	_edgeGradient = 0.0f;
 };
