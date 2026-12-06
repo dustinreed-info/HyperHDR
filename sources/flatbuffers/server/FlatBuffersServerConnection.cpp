@@ -31,10 +31,12 @@
 using namespace FlatBuffersParser;
 
 // qt
+#include <QByteArray>
 #include <QTcpSocket>
 #include <QLocalSocket>
 #include <QHostAddress>
 #include <QTimer>
+#include <cstring>
 
 // util includes
 #include <utils/FrameDecoder.h>
@@ -60,7 +62,10 @@ FlatBuffersServerConnection::FlatBuffersServerConnection(QTcpSocket* socket, QLo
 	}
 
 	if (_socket != nullptr)
+	{
+		_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 		_clientAddress = "@" + _socket->peerAddress().toString();
+	}
 
 	// timer setup
 	_timeoutTimer->setSingleShot(true);
@@ -254,18 +259,31 @@ void FlatBuffersServerConnection::disconnected()
 
 void FlatBuffersServerConnection::sendMessage(uint8_t* buffer, size_t size)
 {
-	uint8_t sizeData[] = { uint8_t(size >> 24), uint8_t(size >> 16), uint8_t(size >> 8), uint8_t(size) };
+	uint8_t stackFrame[256];
+	QByteArray heapFrame;
+	uint8_t* frame = stackFrame;
+	const size_t total = 4 + size;
+	if (total > sizeof(stackFrame))
+	{
+		heapFrame.resize(static_cast<qsizetype>(total));
+		frame = reinterpret_cast<uint8_t*>(heapFrame.data());
+	}
+
+	frame[0] = uint8_t(size >> 24);
+	frame[1] = uint8_t(size >> 16);
+	frame[2] = uint8_t(size >> 8);
+	frame[3] = uint8_t(size);
+	if (size > 0)
+		std::memcpy(frame + 4, buffer, size);
 
 	if (_socket != nullptr)
 	{
-		_socket->write((const char*)sizeData, sizeof(sizeData));
-		_socket->write((const char*)buffer, size);
+		_socket->write(reinterpret_cast<const char*>(frame), static_cast<qint64>(total));
 		_socket->flush();
 	}
 	else if (_domain != nullptr)
 	{
-		_domain->write((const char*)sizeData, sizeof(sizeData));
-		_domain->write((const char*)buffer, size);
+		_domain->write(reinterpret_cast<const char*>(frame), static_cast<qint64>(total));
 		_domain->flush();
 	}
 }
