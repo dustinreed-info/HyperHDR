@@ -12,14 +12,17 @@ parser.add_argument("--sanitize", action="store_true")
 args = parser.parse_args()
 source_path = "sources/led-drivers/net/DriverNetWled.cpp"
 source = subprocess.check_output(["git", "show", "v22.0.0.0:" + source_path], cwd=root, text=True) if args.baseline else (root / source_path).read_text()
-start = source.index("int DriverNetWled::writeFiniteColors(")
-brace = source.index("{", start)
-depth = 1
-end = brace + 1
-while depth:
-    depth += (source[end] == "{") - (source[end] == "}")
-    end += 1
-method = source[start:end]
+def extract_method(src, sig):
+    start = src.index(sig)
+    brace = src.index("{", start)
+    depth = 1
+    end = brace + 1
+    while depth:
+        depth += (src[end] == "{") - (src[end] == "}")
+        end += 1
+    return src[start:end]
+
+method = (extract_method(source, "int DriverNetWled::writeRawChannels(") + "\n" if not args.baseline else "") + extract_method(source, "int DriverNetWled::writeFiniteColors(")
 build = root / "build-wled-packets" / (("baseline" if args.baseline else "optimized") + ("-sanitized" if args.sanitize else ""))
 build.mkdir(parents=True, exist_ok=True)
 harness = r'''
@@ -44,9 +47,11 @@ struct Datagram { unsigned size = 0; std::array<uint8_t, 1472> data{}; };
 class DriverNetWled {
 public:
     unsigned _ledCount = 0, _ledRGBCount = 0, packetCount = 0;
+    bool _useDdp = false;
+    uint8_t _ddpSequenceNum = 0;
     int result = 0;
     std::array<uint8_t, 1472> _udpPacket{};
-    std::array<Datagram, 140> packets{};
+    std::array<Datagram, 200> packets{};
     void setLedCount(int count) { _ledCount = count; _ledRGBCount = count * sizeof(ColorRgb); }
     int writeBytes(unsigned size, const uint8_t* bytes) {
         if (size > 1472 || packetCount >= packets.size()) std::abort();
@@ -54,6 +59,7 @@ public:
         std::memcpy(p.data.data(), bytes, size);
         return result;
     }
+    int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
     int writeFiniteColors(const std::vector<ColorRgb>& colors);
 };
 ''' + method + r'''
@@ -67,7 +73,7 @@ int main() {
             std::vector<ColorRgb> colors(count);
             for (unsigned i = 0; i < count; ++i) if (!black)
                 colors[i] = ColorRgb(uint8_t(i*7+3), uint8_t(i*11+5), uint8_t(i*13+9));
-            sender.setLedCount(count); sender.packetCount = 0; sender.result = 0;
+            sender._useDdp = false; sender.setLedCount(count); sender.packetCount = 0; sender.result = 0;
             int rc = sender.writeFiniteColors(colors);
             require(rc == (count <= 490 ? 0 : int(count*3)));
             require(sender.packetCount == (count <= 490 ? 1 : (count+488)/489));
@@ -87,6 +93,58 @@ int main() {
             require(offset == count);
         }
     }
+    // Verify DDP RGB, DDP RGBW, and WLED DRGBW/DNRGBW framing + sequence wraparound
+    if constexpr (true) {
+        for (bool useDdp : {false, true}) {
+            for (bool isRgbw : {false, true}) {
+                const unsigned bpl = isRgbw ? 4u : 3u;
+                for (unsigned count : {1u, 165u, 360u, 361u, 367u, 368u, 480u, 481u, 1000u}) {
+                    std::vector<uint8_t> raw(count * bpl);
+                    for (std::size_t i = 0; i < raw.size(); ++i) raw[i] = uint8_t((i * 17 + 5) & 0xFF);
+                    sender._useDdp = useDdp; sender._ddpSequenceNum = 14; sender.packetCount = 0; sender.result = 0;
+                    sender.writeRawChannels(raw.data(), count, isRgbw);
+                    if (useDdp) {
+                        const unsigned maxChunkLeds = isRgbw ? 360u : 480u;
+                        require(sender.packetCount == (count + maxChunkLeds - 1) / maxChunkLeds);
+                        unsigned byteOff = 0;
+                        for (unsigned p = 0; p < sender.packetCount; ++p) {
+                            auto& pkt = sender.packets[p];
+                            bool isLast = (p + 1 == sender.packetCount);
+                            require(pkt.data[0] == (isLast ? 0x41 : 0x40));
+                            require(pkt.data[1] == 15);
+                            require(pkt.data[2] == (isRgbw ? 0x1B : 0x0B));
+                            require(pkt.data[3] == 0x01);
+                            uint32_t hdrOff = (uint32_t(pkt.data[4])<<24)|(uint32_t(pkt.data[5])<<16)|(uint32_t(pkt.data[6])<<8)|pkt.data[7];
+                            uint16_t hdrLen = (uint16_t(pkt.data[8])<<8)|pkt.data[9];
+                            require(hdrOff == byteOff && hdrLen == pkt.size - 10);
+                            require(std::memcmp(pkt.data.data() + 10, raw.data() + byteOff, hdrLen) == 0);
+                            byteOff += hdrLen;
+                        }
+                        require(byteOff == raw.size());
+                        // Sequence wraps 15 -> 1 (never 0)
+                        sender.packetCount = 0;
+                        sender.writeRawChannels(raw.data(), 1, isRgbw);
+                        require(sender.packets[0].data[1] == 1);
+                    } else if (isRgbw) {
+                        const unsigned header = count <= 367 ? 2u : 4u;
+                        require(sender.packetCount == (count + 366) / 367);
+                        unsigned ledOff = 0;
+                        for (unsigned p = 0; p < sender.packetCount; ++p) {
+                            auto& pkt = sender.packets[p];
+                            require(pkt.data[0] == (count <= 367 ? 3 : 5));
+                            require(pkt.data[1] == 255);
+                            if (header == 4) require(((unsigned(pkt.data[2])<<8)|pkt.data[3]) == ledOff);
+                            unsigned leds = (pkt.size - header) / 4;
+                            require(std::memcmp(pkt.data.data() + header, raw.data() + ledOff * 4, leds * 4) == 0);
+                            ledOff += leds;
+                        }
+                        require(ledOff == count);
+                    }
+                }
+            }
+        }
+    }
+    sender._useDdp = false;
     std::vector<ColorRgb> sk(166, ColorRgb(0,0,0));
     sender.setLedCount(165); sender.packetCount = 0;
     require(sender.writeFiniteColors(sk) == 0 && sender.packetCount == 0 && sender._ledCount == 166);
@@ -94,10 +152,15 @@ int main() {
     require(sender.writeFiniteColors(sk) == -1);
     sender.result = 0; sender.packetCount = 0;
     require(sender.writeFiniteColors(sk) == 0 && sender.packets[0].size == 500);
+    std::vector<uint8_t> skRgbw(165 * 4, 0);
     allocations = 0; tracking = true;
     for (unsigned i = 0; i < 1000; ++i) {
         sender.packetCount = 0;
+        sender._useDdp = false;
         sender.writeFiniteColors(sk);
+        sender.packetCount = 0;
+        sender._useDdp = true;
+        sender.writeRawChannels(skRgbw.data(), 165, true);
     }
     tracking = false;
     std::cout << "{\"checks\":" << checks << ",\"steady166FrameAllocationsPer1000\":" << allocations << "}\n";

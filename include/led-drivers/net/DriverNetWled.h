@@ -1,9 +1,11 @@
 #pragma once
 
 #include <led-drivers/LedDevice.h>
+#include <led-drivers/InfiniteColorEngineRgbw.h>
 #include "ProviderRestApi.h"
 #include "ProviderUdp.h"
 #include <array>
+#include <vector>
 
 class DriverNetWled : public ProviderUdp
 {
@@ -18,21 +20,32 @@ public:
 protected:
 	bool init(QJsonObject deviceConfig) override;
 	int writeFiniteColors(const std::vector<ColorRgb>& ledValues) override;
+	std::pair<bool, int> writeInfiniteColors(SharedOutputColors nonlinearRgbColors) override;
 	bool powerOn() override;
 	bool powerOff() override;
 
 private:
 	bool initRestAPI(QString hostname, int port);
 	QString getOnOffRequest(bool isOn) const;
+	int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
 	std::unique_ptr<ProviderRestApi> _restApi;
 
 	QString _hostname;
 	int		_apiPort;
 	int		_warlsStreamPort;
+	bool	_useDdp;
 	bool	_overrideBrightness;
 	int		_brightnessLevel;
 	bool	_restoreConfig;
 	QJsonDocument _configBackup;
+
+	InfiniteColorEngineRgbw _infiniteColorEngineRgbw;
+	bool _enable_ice_rgbw;
+	linalg::aliases::float3 _ice_white_temperatur;
+	float _ice_white_mixer_threshold;
+	float _ice_white_led_intensity;
+	std::vector<uint8_t> _rgbwBuffer;
+	uint8_t _ddpSequenceNum;
 
 	// ProviderUdp copies each datagram synchronously, so this storage can be reused.
 	static constexpr std::size_t MAX_UDP_PACKET_SIZE = 1472;
