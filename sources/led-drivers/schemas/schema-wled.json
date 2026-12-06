@@ -49,6 +49,95 @@
 			"default" : 60,
 			"required" : true,
 			"propertyOrder" : 5
+		},
+		"useDdp": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledUseDdp",
+			"default": false,
+			"propertyOrder": 6
+		},
+		"enable_ice_rgbw": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "edt_enable_ice_rgbw",
+			"default": false,
+			"propertyOrder": 7
+		},
+		"ice_white_mixer_threshold": {
+			"type": "number",
+			"format": "stepper",
+			"title": "edt_ice_white_mixer_threshold",
+			"default": 0.0,
+			"step": 0.05,
+			"minimum": 0.0,
+			"maximum": 1.0,
+			"options": {
+				"dependencies": {
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 8
+		},
+		"ice_white_led_intensity": {
+			"type": "number",
+			"format": "stepper",
+			"title": "edt_ice_white_led_intensity",
+			"default": 1.8,
+			"step": 0.05,
+			"minimum": 0.5,
+			"maximum": 5.0,
+			"options": {
+				"dependencies": {
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 9
+		},
+		"ice_white_temperatur_red": {
+			"type": "number",
+			"format": "stepper",
+			"title": "edt_ice_white_temperatur_r",
+			"default": 1.0,
+			"step": 0.05,
+			"minimum": 0.0,
+			"maximum": 1.0,
+			"options": {
+				"dependencies": {
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 10
+		},
+		"ice_white_temperatur_green": {
+			"type": "number",
+			"format": "stepper",
+			"title": "edt_ice_white_temperatur_g",
+			"default": 1.0,
+			"step": 0.05,
+			"minimum": 0.0,
+			"maximum": 1.0,
+			"options": {
+				"dependencies": {
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 11
+		},
+		"ice_white_temperatur_blue": {
+			"type": "number",
+			"format": "stepper",
+			"title": "edt_ice_white_temperatur_b",
+			"default": 1.0,
+			"step": 0.05,
+			"minimum": 0.0,
+			"maximum": 1.0,
+			"options": {
+				"dependencies": {
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 12
 		}
 	},
 	"additionalProperties": true

@@ -1,18 +1,31 @@
 // Local-HyperHDR includes
 #include <led-drivers/net/DriverNetWled.h>
+#include <infinite-color-engine/ColorSpace.h>
 #include <HyperhdrConfig.h>
 #include <QString>
+#include <algorithm>
+#include <cstring>
 #ifdef ENABLE_BONJOUR
 	#include <bonjour/DiscoveryWrapper.h>
 #endif
+
+namespace {
+	constexpr int WLED_DDP_PORT = 4048;
+}
 
 DriverNetWled::DriverNetWled(const QJsonObject& deviceConfig)
 	: ProviderUdp(deviceConfig)
 	, _apiPort(80)
 	, _warlsStreamPort(21324)
+	, _useDdp(false)
 	, _overrideBrightness(true)
 	, _brightnessLevel(255)
 	, _restoreConfig(false)
+	, _enable_ice_rgbw(false)
+	, _ice_white_temperatur{ 1.0f, 1.0f, 1.0f }
+	, _ice_white_mixer_threshold(0.0f)
+	, _ice_white_led_intensity(1.8f)
+	, _ddpSequenceNum(0)
 {
 }
 
@@ -44,6 +57,18 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 		_maxRetry = deviceConfig["maxRetry"].toInt(60);
 		Debug(_log, "Max retry      : {:d}", _maxRetry);
 
+		_useDdp = deviceConfig["useDdp"].toBool(false);
+		Debug(_log, "Use DDP        : {:s}", (_useDdp) ? "true" : "false");
+
+		_enable_ice_rgbw = deviceConfig["enable_ice_rgbw"].toBool(false);
+		_ice_white_mixer_threshold = static_cast<float>(deviceConfig["ice_white_mixer_threshold"].toDouble(0.0));
+		_ice_white_led_intensity = static_cast<float>(deviceConfig["ice_white_led_intensity"].toDouble(1.8));
+		_ice_white_temperatur.x = static_cast<float>(deviceConfig["ice_white_temperatur_red"].toDouble(1.0));
+		_ice_white_temperatur.y = static_cast<float>(deviceConfig["ice_white_temperatur_green"].toDouble(1.0));
+		_ice_white_temperatur.z = static_cast<float>(deviceConfig["ice_white_temperatur_blue"].toDouble(1.0));
+		Debug(_log, "Infinite Color Engine RGBW is: {:s}, white channel temp: {:s}, mixer threshold: {:f}, white LED intensity: {:f}",
+			((_enable_ice_rgbw) ? "enabled" : "disabled"), ColorSpaceMath::vecToString(_ice_white_temperatur), _ice_white_mixer_threshold, _ice_white_led_intensity);
+
 		//Set hostname as per configuration
 		QString address = deviceConfig["host"].toString();
 
@@ -66,7 +91,7 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 			{
 				// Update configuration with hostname without port
 				_devConfig["host"] = _hostname;
-				_devConfig["port"] = _warlsStreamPort;
+				_devConfig["port"] = _useDdp ? WLED_DDP_PORT : _warlsStreamPort;
 
 				isInitOK = ProviderUdp::init(_devConfig);
 				Debug(_log, "Hostname/IP  : {:s}", (_hostname));
@@ -145,10 +170,11 @@ bool DriverNetWled::powerOn()
 
 			_warlsStreamPort = infoConfig["udpport"].toInt(_warlsStreamPort);
 
+			const int streamPort = _useDdp ? WLED_DDP_PORT : _warlsStreamPort;
 			QString infoMessage = QString("WLED info => wifi quality: %1, wifi channel: %2, leds: %3, arch: %4, ver: %5, uptime: %6s, port: %7, power limit: %8mA")
 				.arg(QString::number(quality) + ((quality < 80) ?  + "% (LOW)" : "%") ).arg(wifiConfig["channel"].toInt()).arg(ledsNumber)
 				.arg(infoConfig["arch"].toString()).arg(infoConfig["ver"].toString())
-				.arg(infoConfig["uptime"].toInt()).arg(_warlsStreamPort).arg(powerLimiter);
+				.arg(infoConfig["uptime"].toInt()).arg(streamPort).arg(powerLimiter);
 
 			if (quality < 80 || powerLimiter > 0 || _ledCount != ledsNumber)
 				Warning(_log, "{:s}", (infoMessage));
@@ -163,7 +189,7 @@ bool DriverNetWled::powerOn()
 			
 			_customInfo = QString("  %1%").arg(quality);
 
-			ProviderUdp::setPort(_warlsStreamPort);
+			ProviderUdp::setPort(_useDdp ? WLED_DDP_PORT : _warlsStreamPort);
 		}
 		else
 			Warning(_log, "Could not read WLED config");
@@ -238,6 +264,83 @@ QJsonObject DriverNetWled::discover(const QJsonObject& /*params*/)
 	return devicesDiscovered;
 }
 
+// Encode RGB or RGBW frames into the reusable datagram buffer (DRGB/DNRGB/DRGBW/DNRGBW or DDP).
+int DriverNetWled::writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw)
+{
+	if (data == nullptr || ledCount == 0)
+	{
+		return 0;
+	}
+
+	const std::size_t bytesPerLed = isRgbw ? 4 : 3;
+	const std::size_t totalBytes = ledCount * bytesPerLed;
+
+	if (_useDdp)
+	{
+		constexpr std::size_t ddpHeader = 10;
+		const std::size_t maxChunkBytes = (isRgbw ? 360 : 480) * bytesPerLed;
+		const uint8_t* start = data;
+		const uint8_t* end = data + totalBytes;
+		uint32_t byteOffset = 0;
+
+		_ddpSequenceNum = (_ddpSequenceNum % 0x0F) + 1;
+
+		int lastRc = 0;
+		while (start < end)
+		{
+			const std::size_t chunkBytes = std::min<std::size_t>(static_cast<std::size_t>(end - start), maxChunkBytes);
+			const bool isLast = (start + chunkBytes >= end);
+
+			_udpPacket[0] = isLast ? 0x41 : 0x40;
+			_udpPacket[1] = _ddpSequenceNum;
+			_udpPacket[2] = isRgbw ? 0x1B : 0x0B;
+			_udpPacket[3] = 0x01;
+			_udpPacket[4] = static_cast<uint8_t>((byteOffset >> 24) & 0xFF);
+			_udpPacket[5] = static_cast<uint8_t>((byteOffset >> 16) & 0xFF);
+			_udpPacket[6] = static_cast<uint8_t>((byteOffset >> 8) & 0xFF);
+			_udpPacket[7] = static_cast<uint8_t>(byteOffset & 0xFF);
+			_udpPacket[8] = static_cast<uint8_t>((chunkBytes >> 8) & 0xFF);
+			_udpPacket[9] = static_cast<uint8_t>(chunkBytes & 0xFF);
+			std::memcpy(_udpPacket.data() + ddpHeader, start, chunkBytes);
+
+			lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
+			start += chunkBytes;
+			byteOffset += static_cast<uint32_t>(chunkBytes);
+		}
+		return (totalBytes <= maxChunkBytes) ? lastRc : static_cast<int>(totalBytes);
+	}
+
+	const std::size_t maxSingleLeds = isRgbw ? 367 : 490;
+	if (ledCount <= maxSingleLeds)
+	{
+		_udpPacket[0] = isRgbw ? 3 : 2;
+		_udpPacket[1] = 255;
+		std::memcpy(_udpPacket.data() + 2, data, totalBytes);
+		return writeBytes(static_cast<unsigned>(totalBytes + 2), _udpPacket.data());
+	}
+
+	const std::size_t maxChunkLeds = isRgbw ? 367 : 489;
+	const std::size_t maxChunkBytes = maxChunkLeds * bytesPerLed;
+	std::size_t offset = 0;
+	const uint8_t* start = data;
+	const uint8_t* end = data + totalBytes;
+
+	while (start < end)
+	{
+		const std::size_t realSize = std::min<std::size_t>(static_cast<std::size_t>(end - start), maxChunkBytes);
+		_udpPacket[0] = isRgbw ? 5 : 4;
+		_udpPacket[1] = 255;
+		_udpPacket[2] = static_cast<uint8_t>((offset >> 8) & 0xFF);
+		_udpPacket[3] = static_cast<uint8_t>(offset & 0xFF);
+		std::memcpy(_udpPacket.data() + 4, start, realSize);
+		start += realSize;
+		offset += realSize / bytesPerLed;
+		writeBytes(static_cast<unsigned>(realSize + 4), _udpPacket.data());
+	}
+
+	return static_cast<int>(totalBytes);
+}
+
 int DriverNetWled::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 {
 	if (ledValues.size() != _ledCount)
@@ -245,38 +348,31 @@ int DriverNetWled::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 		setLedCount(static_cast<int>(ledValues.size()));
 		return 0;
 	}
-	else if (ledValues.size() <= 490)
+
+	return writeRawChannels(reinterpret_cast<const uint8_t*>(ledValues.data()), ledValues.size(), false);
+}
+
+std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonlinearRgbColors)
+{
+	if (nonlinearRgbColors == nullptr || nonlinearRgbColors->empty() || !_enable_ice_rgbw)
 	{
-		int wledSize = _ledRGBCount + 2;
-		std::vector<uint8_t> wledData(wledSize, 0);
-		wledData[0] = 2;
-		wledData[1] = 255;
-		memcpy(wledData.data() + 2, ledValues.data(), _ledRGBCount);
-
-		return writeBytes(wledSize, wledData.data());
+		return { _enable_ice_rgbw, 0 };
 	}
-	else
+
+	if (nonlinearRgbColors->size() != _ledCount)
 	{
-		long long offset = 0;
-		const uint8_t* start = reinterpret_cast<const uint8_t*>(ledValues.data());
-		const uint8_t* end = reinterpret_cast<const uint8_t*>(ledValues.data()) + _ledRGBCount;
-
-		while (start < end)
-		{
-			auto realSize = std::min(static_cast<long int>(end - start), static_cast<long int>(489 * sizeof(ColorRgb)));
-			std::vector<uint8_t> wledData(realSize + 4, 0);
-			wledData[0] = 4;
-			wledData[1] = 255;
-			wledData[2] = ((offset >> 8) & 0xff);
-			wledData[3] = (offset & 0xff);
-			memcpy(wledData.data() + 4, start, realSize);
-			start += realSize;
-			offset += realSize / sizeof(ColorRgb);
-			writeBytes(static_cast<int>(wledData.size()), wledData.data());
-		}
-
-		return _ledRGBCount;
+		setLedCount(static_cast<int>(nonlinearRgbColors->size()));
 	}
+
+	const std::size_t rgbwBytes = nonlinearRgbColors->size() * 4;
+	if (_rgbwBuffer.size() != rgbwBytes)
+	{
+		_rgbwBuffer.resize(rgbwBytes);
+	}
+
+	_infiniteColorEngineRgbw.renderRgbwFrame(*nonlinearRgbColors, _currentInterval, _ice_white_mixer_threshold, _ice_white_led_intensity, _ice_white_temperatur, _rgbwBuffer, 0, _colorOrder);
+
+	return { true, writeRawChannels(_rgbwBuffer.data(), nonlinearRgbColors->size(), true) };
 }
 
 LedDevice* DriverNetWled::construct(const QJsonObject& deviceConfig)
