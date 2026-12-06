@@ -135,7 +135,7 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	if (newDetectedBorder.unknown)
 	{
 		// apply the unknown border if we consistently can't determine a border
-		if (_consistentCnt == _unknownSwitchCnt)
+		if (_consistentCnt >= _unknownSwitchCnt)
 		{
 			_currentBorder = newDetectedBorder;
 			borderChanged = true;
@@ -144,7 +144,7 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	else
 	{
 		// apply the detected border if it has been detected consistently
-		if (_currentBorder.unknown || _consistentCnt == _borderSwitchCnt)
+		if (_currentBorder.unknown || _consistentCnt >= _borderSwitchCnt)
 		{
 			_currentBorder = newDetectedBorder;
 			borderChanged = true;
