@@ -138,10 +138,16 @@ ImageColorAveraging::ImageColorAveraging(
 
 		const int32_t increment = (sparseIndexes) ? 2 : 1;
 		const bool useWeights = (_edgeGradient > 0.001f);
+		const bool trimCone = (_edgeGradient >= 0.5f && totalSize >= 16);
 		const bool nearTop = (led.minY_frac <= 0.02);
 		const bool nearBottom = (led.maxY_frac >= 0.98);
 		const bool nearLeft = (led.minX_frac <= 0.02);
 		const bool nearRight = (led.maxX_frac >= 0.98);
+		const float aspect = static_cast<float>(std::max<int32_t>(1, actualWidth)) / static_cast<float>(std::max<int32_t>(1, actualHeight));
+		const float boxWPhys = static_cast<float>(led.maxX_frac - led.minX_frac) * aspect;
+		const float boxHPhys = static_cast<float>(led.maxY_frac - led.minY_frac);
+		const bool horizEdge = (nearTop != nearBottom) && (!(nearLeft != nearRight) || boxHPhys >= boxWPhys);
+		const bool vertEdge = (nearLeft != nearRight) && !horizEdge;
 		const float spanX = static_cast<float>(std::max<int32_t>(1, maxXLedCount - 1 - minX_idx));
 		const float spanY = static_cast<float>(std::max<int32_t>(1, maxYLedCount - 1 - minY_idx));
 
@@ -162,48 +168,51 @@ ImageColorAveraging::ImageColorAveraging(
 				const float v = std::clamp(static_cast<float>(y - minY_idx) / spanY, 0.0f, 1.0f);
 				for (int32_t x = minX_idx; x < maxXLedCount; x += increment)
 				{
-					push_back_index(ledColor, y * width + x);
 					if (useWeights)
 					{
 						const float u = std::clamp(static_cast<float>(x - minX_idx) / spanX, 0.0f, 1.0f);
-						float d = 0.0f;
-						float a = 0.0f;
-						if (nearTop && !nearBottom && !nearLeft && !nearRight)
+						float rd = 0.0f;
+						float ra = 0.0f;
+						if (horizEdge)
 						{
-							d = v;
-							a = std::fabs(2.0f * u - 1.0f);
+							rd = nearTop ? v : (1.0f - v);
+							if (nearLeft && !nearRight)
+								ra = std::max(0.0f, (u - 0.25f) / 0.75f);
+							else if (nearRight && !nearLeft)
+								ra = std::max(0.0f, (0.75f - u) / 0.75f);
+							else
+								ra = std::fabs(2.0f * u - 1.0f);
 						}
-						else if (nearBottom && !nearTop && !nearLeft && !nearRight)
+						else if (vertEdge)
 						{
-							d = 1.0f - v;
-							a = std::fabs(2.0f * u - 1.0f);
-						}
-						else if (nearLeft && !nearRight && !nearTop && !nearBottom)
-						{
-							d = u;
-							a = std::fabs(2.0f * v - 1.0f);
-						}
-						else if (nearRight && !nearLeft && !nearTop && !nearBottom)
-						{
-							d = 1.0f - u;
-							a = std::fabs(2.0f * v - 1.0f);
-						}
-						else if ((nearTop != nearBottom) && (nearLeft != nearRight))
-						{
-							const float dx = nearLeft ? u : (1.0f - u);
-							const float dy = nearTop ? v : (1.0f - v);
-							d = std::min(dx, dy);
-							a = std::max(dx, dy);
+							rd = nearLeft ? u : (1.0f - u);
+							if (nearTop && !nearBottom)
+								ra = std::max(0.0f, (v - 0.25f) / 0.75f);
+							else if (nearBottom && !nearTop)
+								ra = std::max(0.0f, (0.75f - v) / 0.75f);
+							else
+								ra = std::fabs(2.0f * v - 1.0f);
 						}
 						else
 						{
-							a = std::clamp(std::hypot(2.0f * u - 1.0f, 2.0f * v - 1.0f), 0.0f, 1.0f);
+							rd = 2.0f * u - 1.0f;
+							ra = 2.0f * v - 1.0f;
 						}
-						const float wDepth = (1.0f - _edgeGradient) + _edgeGradient * (0.08f + 0.92f * (1.0f - d) * (1.0f - d));
-						const float wAlong = (1.0f - _edgeGradient) + _edgeGradient * (0.35f + 0.65f * (1.0f - a * a));
-						const uint8_t w = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(std::lround(1.0f + 15.0f * wDepth * wAlong)), 1, 16));
+
+						const float r2 = rd * rd + ra * ra;
+						if (trimCone && r2 > 1.10f)
+							continue;
+
+						const float gauss = std::exp(-2.3f * _edgeGradient * r2);
+						const float wNorm = (1.0f - _edgeGradient) + _edgeGradient * gauss;
+						const uint8_t w = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(std::lround(1.0f + 15.0f * wNorm)), 1, 16));
+						push_back_index(ledColor, y * width + x);
 						ledWeights.push_back(w);
 						weightSum += w;
+					}
+					else
+					{
+						push_back_index(ledColor, y * width + x);
 					}
 				}
 			}
