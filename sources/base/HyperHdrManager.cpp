@@ -228,6 +228,12 @@ void HyperHdrManager::setSmoothing(int time)
 		QUEUE_CALL_1(instance.get(), setSmoothing, int, time);
 }
 
+void HyperHdrManager::updateAdjustments(const QJsonObject& config)
+{
+	for (const auto& instance : std::as_const(_runningInstances))
+		QUEUE_CALL_1(instance.get(), updateAdjustments, QJsonObject, config);
+}
+
 QJsonObject HyperHdrManager::getAverageColor(quint8 index)
 {
 	HyperHdrInstance* instance = HyperHdrManager::getHyperHdrInstance(index).get();

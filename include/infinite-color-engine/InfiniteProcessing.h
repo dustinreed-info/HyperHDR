@@ -107,6 +107,12 @@ public:
 	void setPowerLimit(float powerLimit);
 	void applyPowerLimit(std::vector<linalg::vec<float, 3>>& linearRgbColors) const;
 
+	void setSpatialBlur(float strength);
+	void applySpatialBlur(std::vector<linalg::vec<float, 3>>& linearRgbColors);
+
+	void setFlashGuard(float strength);
+	void applyFlashGuard(std::vector<linalg::vec<float, 3>>& linearRgbColors, int64_t nowMs = -1);
+
 	std::optional<float> getMinimalBacklight();
 	void setMinimalBacklight(float minimalLevel, bool coloreBacklight);
 	void applyMinimalBacklight(linalg::vec<float, 3>& color) const;
@@ -179,6 +185,13 @@ private:
 	std::optional<float> _scaleOutput;
 
 	std::optional<float> _powerLimit;
+
+	std::optional<float> _spatialBlur;
+	std::vector<linalg::vec<float, 3>> _spatialScratch;
+
+	std::optional<float> _flashGuard;
+	float _adaptedLum = 0.0f;
+	int64_t _flashLastTimestampMs = 0;
 
 	std::optional<float> _minimalBacklight;
 	std::optional<bool>	_coloredBacklight;

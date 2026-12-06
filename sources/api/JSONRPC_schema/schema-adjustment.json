@@ -10,6 +10,11 @@
 		"tan" : {
 			"type" : "integer"
 		},
+		"subcommand": {
+			"type" : "string",
+			"enum" : ["all", "current"],
+			"required" : false
+		},
 		"adjustment": {
 			"type": "object",
 			"required": true,
@@ -169,6 +174,20 @@
 					"maximum" : 1.0
 				},
 				"powerLimit" :
+				{
+					"type" : "number",
+					"required" : false,
+					"minimum" : 0,
+					"maximum": 1.0
+				},
+				"spatialBlur" :
+				{
+					"type" : "number",
+					"required" : false,
+					"minimum" : 0,
+					"maximum": 1.0
+				},
+				"flashGuard" :
 				{
 					"type" : "number",
 					"required" : false,

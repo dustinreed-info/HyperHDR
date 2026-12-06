@@ -358,6 +358,30 @@
 						"maximum": 1.0,
 						"default" : 1.0,
 						"propertyOrder" : 29
+					},
+					"spatialBlur" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Spatial blur",
+						"required" : false,
+						"minimum" : 0,
+						"maximum": 1.0,
+						"default" : 0.0,
+						"propertyOrder" : 31
+					},
+					"flashGuard" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Dark-room flash guard",
+						"required" : false,
+						"minimum" : 0,
+						"maximum": 1.0,
+						"default" : 0.0,
+						"propertyOrder" : 33
 					}
 				},
 				"additionalProperties" : false

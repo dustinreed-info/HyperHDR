@@ -48,6 +48,8 @@ public slots:
 
 	void setSmoothing(int time);
 
+	void updateAdjustments(const QJsonObject& config);
+
 	void setSignalStateByCEC(bool enable);
 
 	const QJsonObject getBackup();

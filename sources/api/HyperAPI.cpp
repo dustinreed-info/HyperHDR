@@ -1442,9 +1442,13 @@ void HyperAPI::handleSysInfoCommand(const QJsonObject&, const QString& command, 
 
 void HyperAPI::handleAdjustmentCommand(const QJsonObject& message, const QString& command, int tan)
 {
+	const QString subc = message["subcommand"].toString().trimmed().toLower();
 	QJsonObject adjustment = message["adjustment"].toObject();
 
-	QUEUE_CALL_1(_hyperhdr.get(), updateAdjustments, QJsonObject, adjustment);
+	if (subc == "all")
+		QUEUE_CALL_1(_instanceManager.get(), updateAdjustments, QJsonObject, adjustment)
+	else
+		QUEUE_CALL_1(_hyperhdr.get(), updateAdjustments, QJsonObject, adjustment);
 
 	sendSuccessReply(command, tan);
 }

@@ -150,6 +150,12 @@ void InfiniteProcessing::updateCurrentConfig(const QJsonObject& config)
 	float powerLimit = config["powerLimit"].toDouble(1);
 	setPowerLimit(powerLimit);
 
+	float spatialBlur = config["spatialBlur"].toDouble(0.0);
+	setSpatialBlur(spatialBlur);
+
+	float flashGuard = config["flashGuard"].toDouble(0.0);
+	setFlashGuard(flashGuard);
+
 	_currentConfig = config;
 }
 
@@ -182,6 +188,9 @@ void InfiniteProcessing::applyyAllProcessingSteps(std::vector<linalg::vec<float,
 {
 	if (_enabled)
 	{
+		applySpatialBlur(linearRgbColors);
+		applyFlashGuard(linearRgbColors);
+
 		auto colorCalibration = getColorspaceCalibrationSnapshot();
 		for (auto it = linearRgbColors.begin(); it != linearRgbColors.end(); ++it)
 		{
@@ -660,6 +669,115 @@ void InfiniteProcessing::applyPowerLimit(std::vector<linalg::vec<float, 3>>& non
 		for (auto it = nonlinearRgbColors.begin(); it != nonlinearRgbColors.end(); ++it)
 			*it *= scale;
 	}
+}
+
+void InfiniteProcessing::setSpatialBlur(float strength)
+{
+	const float clamped = std::clamp(strength, 0.0f, 1.0f);
+	if (clamped <= 0.001f)
+		_spatialBlur.reset();
+	else
+		_spatialBlur = clamped;
+
+	if (_log.size())
+	{
+		Info(_log, "--- SPATIAL BLUR (ENABLED: {:s}) ---", ((_spatialBlur.has_value()) ? "true" : "false"));
+		if (_spatialBlur.has_value())
+		{
+			Info(_log, "STRENGTH: {:0.3f}", _spatialBlur.value());
+		}
+	}
+}
+
+void InfiniteProcessing::applySpatialBlur(std::vector<linalg::vec<float, 3>>& linearRgbColors)
+{
+	if (!_spatialBlur.has_value())
+		return;
+
+	const size_t n = linearRgbColors.size();
+	if (n < 8)
+		return;
+
+	const float w = 0.20f * _spatialBlur.value();
+	const float c = 1.0f - 2.0f * w;
+
+	_spatialScratch.resize(n);
+
+	auto blurPass = [n, w, c](const std::vector<linalg::vec<float, 3>>& src, std::vector<linalg::vec<float, 3>>& dst) {
+		dst[0] = src[n - 1] * w + src[0] * c + src[1] * w;
+		for (size_t i = 1; i + 1 < n; ++i)
+			dst[i] = src[i - 1] * w + src[i] * c + src[i + 1] * w;
+		dst[n - 1] = src[n - 2] * w + src[n - 1] * c + src[0] * w;
+	};
+
+	blurPass(linearRgbColors, _spatialScratch);
+	blurPass(_spatialScratch, linearRgbColors);
+}
+
+void InfiniteProcessing::setFlashGuard(float strength)
+{
+	const float clamped = std::clamp(strength, 0.0f, 1.0f);
+	if (clamped <= 0.001f)
+	{
+		_flashGuard.reset();
+		_flashLastTimestampMs = 0;
+	}
+	else
+	{
+		_flashGuard = clamped;
+	}
+
+	if (_log.size())
+	{
+		Info(_log, "--- FLASH GUARD (ENABLED: {:s}) ---", ((_flashGuard.has_value()) ? "true" : "false"));
+		if (_flashGuard.has_value())
+		{
+			Info(_log, "STRENGTH: {:0.3f}", _flashGuard.value());
+		}
+	}
+}
+
+void InfiniteProcessing::applyFlashGuard(std::vector<linalg::vec<float, 3>>& linearRgbColors, int64_t nowMs)
+{
+	if (!_flashGuard.has_value() || linearRgbColors.empty())
+		return;
+
+	if (nowMs < 0)
+		nowMs = InternalClock::now();
+
+	float lumSum = 0.0f;
+	for (const auto& color : linearRgbColors)
+		lumSum += 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
+	const float frameLum = lumSum / static_cast<float>(linearRgbColors.size());
+
+	if (_flashLastTimestampMs == 0 || nowMs < _flashLastTimestampMs || (nowMs - _flashLastTimestampMs) > 2000)
+	{
+		_adaptedLum = frameLum;
+		_flashLastTimestampMs = nowMs;
+		return;
+	}
+
+	const float dt = std::clamp(static_cast<float>(nowMs - _flashLastTimestampMs) * 0.001f, 0.001f, 0.25f);
+	_flashLastTimestampMs = nowMs;
+
+	const float g = _flashGuard.value();
+	const float headroom = 0.25f - 0.13f * g;
+	const float threshold = _adaptedLum + headroom;
+
+	if (frameLum > threshold && frameLum > 1e-5f)
+	{
+		const float excess = frameLum - threshold;
+		const float targetLum = threshold + excess / (1.0f + 3.0f * g * excess / std::max(0.05f, headroom));
+		const float scale = std::clamp(targetLum / frameLum, 0.0f, 1.0f);
+		for (auto& color : linearRgbColors)
+			color *= scale;
+	}
+
+	constexpr float TAU_UP_SEC = 0.55f;
+	constexpr float TAU_DOWN_SEC = 2.0f;
+	const float tau = (frameLum > _adaptedLum) ? TAU_UP_SEC : TAU_DOWN_SEC;
+	const float alpha = 1.0f - std::exp(-dt / tau);
+	_adaptedLum += (frameLum - _adaptedLum) * alpha;
 }
 
 std::shared_ptr<const CalibrationSnapshot> InfiniteProcessing::getColorspaceCalibrationSnapshot()
