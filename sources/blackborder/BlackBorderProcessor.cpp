@@ -120,6 +120,37 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	//	std::cout << "c: " << setw(2) << _currentBorder.verticalSize << " " << setw(2) << _currentBorder.horizontalSize << " p: " << setw(2) << _previousDetectedBorder.verticalSize << " " << setw(2) << _previousDetectedBorder.horizontalSize << " n: " << setw(2) << newDetectedBorder.verticalSize << " " << setw(2) << newDetectedBorder.horizontalSize << " c:i " << setw(2) << _consistentCnt << ":" << setw(2) << _inconsistentCnt << std::endl;
 
 		// set the consistency counter
+	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown && newDetectedBorder.horizontalSize > 0)
+	{
+		const bool hasActiveLetterbox = !_currentBorder.unknown && _currentBorder.horizontalSize > 0;
+		if (hasActiveLetterbox && newDetectedBorder.horizontalSize >= _currentBorder.horizontalSize)
+		{
+			// Once a letterbox crop is active, darker frames measure a deeper bar (>= current):
+			// treat them as consistent with the active bar so dark pans neither over-crop nor unlock.
+			_previousDetectedBorder = _currentBorder;
+			++_consistentCnt;
+			_inconsistentCnt = 0;
+			return false;
+		}
+		if (!_previousDetectedBorder.unknown && _previousDetectedBorder.horizontalSize > 0
+			&& (!hasActiveLetterbox || _previousDetectedBorder.horizontalSize < _currentBorder.horizontalSize))
+		{
+			// While acquiring or refining a letterbox bar during moving/dark scenes, dark shadows
+			// fluctuate the measured edge deeper than the true picture edge. Keep advancing consistency
+			// and tighten the candidate down to the smallest positive border seen in the streak.
+			if (newDetectedBorder.horizontalSize < _previousDetectedBorder.horizontalSize)
+				_previousDetectedBorder = newDetectedBorder;
+			++_consistentCnt;
+			_inconsistentCnt = 0;
+			if (_consistentCnt >= _borderSwitchCnt)
+			{
+				_currentBorder = _previousDetectedBorder;
+				return true;
+			}
+			return false;
+		}
+	}
+
 	if (newDetectedBorder == _previousDetectedBorder)
 	{
 		++_consistentCnt;
