@@ -45,6 +45,18 @@
 			"required" : false,
 			"propertyOrder" : 2
 		},
+		"chroma_weight" :
+		{
+			"type" : "number",
+			"format": "stepper",
+			"step" : 0.05,
+			"title" : "Chroma-weighted vivid sampling",
+			"minimum" : 0,
+			"maximum" : 1.0,
+			"default" : 0.0,
+			"required" : false,
+			"propertyOrder" : 2
+		},
 		"channelAdjustment" :
 		{
 			"type" : "array",
@@ -394,6 +406,30 @@
 						"maximum": 1.0,
 						"default" : 0.0,
 						"propertyOrder" : 33
+					},
+					"vibrance" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Linear vibrance",
+						"required" : false,
+						"minimum" : 0,
+						"maximum": 1.0,
+						"default" : 0.0,
+						"propertyOrder" : 35
+					},
+					"blackLevel" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.005,
+						"title" : "OLED black noise gate",
+						"required" : false,
+						"minimum" : 0,
+						"maximum": 0.15,
+						"default" : 0.0,
+						"propertyOrder" : 37
 					}
 				},
 				"additionalProperties" : false

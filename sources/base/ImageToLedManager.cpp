@@ -51,7 +51,8 @@ void ImageToLedManager::registerProcessingUnit(
 			_instanceIndex,
 			_ledString.leds(),
 			_subtitleFilter,
-			_edgeGradient);
+			_edgeGradient,
+			_chromaWeight);
 	else
 		_colorAveraging = nullptr;
 }
@@ -130,6 +131,17 @@ void ImageToLedManager::handleSettingsUpdate(settings::type type, const QJsonDoc
 			{
 				_edgeGradient = newEdgeGradient;
 				Info(_log, "Edge gradient priority: {:0.2f}", _edgeGradient);
+				needRebuild = true;
+			}
+		}
+
+		if (obj.contains("chroma_weight"))
+		{
+			const float newChromaWeight = std::clamp(static_cast<float>(obj["chroma_weight"].toDouble(0.0)), 0.0f, 1.0f);
+			if (std::fabs(newChromaWeight - _chromaWeight) > 1e-4f)
+			{
+				_chromaWeight = newChromaWeight;
+				Info(_log, "Chroma-weighted vivid sampling: {:0.2f}", _chromaWeight);
 				needRebuild = true;
 			}
 		}

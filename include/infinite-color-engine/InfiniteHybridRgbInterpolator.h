@@ -23,6 +23,7 @@ public:
 	void setTransitionDuration(float durationMs) override;
 	void setSpringiness(float stiffness, float damping) override;
 	void setSmoothingFactor(float factor) override;
+	void setSceneCutBoost(float boost) override;
 
 	void resetToColors(std::vector<linalg::aliases::float3> colors, float startTimeMs);
 	static void test();
@@ -39,4 +40,5 @@ private:
 	float _stiffness = 150.0f;
 	float _damping = 26.0f;
 	float _smoothingFactor = 0.0f;
+	float _sceneCutBoost = 0.5f;
 };

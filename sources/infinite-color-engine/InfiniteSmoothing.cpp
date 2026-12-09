@@ -141,9 +141,10 @@ void InfiniteSmoothing::clearQueuedColors(bool deviceEnabled, bool restarting)
 			_interpolator->setSmoothingFactor(cfg->smoothingFactor);
 			_interpolator->setSpringiness(cfg->stiffness, cfg->damping);
 			_interpolator->setMaxLuminanceChangePerFrame(cfg->y_limit);
+			_interpolator->setSceneCutBoost(cfg->sceneCutBoost);
 
-			Info(_log, "Interpolator has been initialized. Current params are: type = {:s}, time = {:d}, factor = {:f}, stiffness = {:f}, damping = {:f}, y_limit = {:f}",
-													EnumSmoothingTypeToString(cfg->type), cfg->settlingTime, cfg->smoothingFactor, cfg->stiffness, cfg->damping, cfg->y_limit);
+			Info(_log, "Interpolator has been initialized. Current params are: type = {:s}, time = {:d}, factor = {:f}, stiffness = {:f}, damping = {:f}, y_limit = {:f}, sceneCutBoost = {:f}",
+													EnumSmoothingTypeToString(cfg->type), cfg->settlingTime, cfg->smoothingFactor, cfg->stiffness, cfg->damping, cfg->y_limit, cfg->sceneCutBoost);
 		}
 		else if (_interpolator != nullptr)
 		{
@@ -197,7 +198,8 @@ void InfiniteSmoothing::handleSignalInstanceSettingsChanged(settings::type type,
 			.smoothingFactor = static_cast<float>(obj["smoothingFactor"].toDouble(0.1)),
 			.stiffness = static_cast<float>(obj["stiffness"].toDouble(200)),
 			.damping = static_cast<float>(obj["damping"].toDouble(26)),
-			.y_limit = static_cast<float>(obj["y_limit"].toDouble())
+			.y_limit = static_cast<float>(obj["y_limit"].toDouble()),
+			.sceneCutBoost = static_cast<float>(std::clamp(obj["sceneCutBoost"].toDouble(0.5), 0.0, 1.0))
 			}
 		);
 

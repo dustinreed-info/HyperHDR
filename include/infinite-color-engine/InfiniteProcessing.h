@@ -113,6 +113,12 @@ public:
 	void setFlashGuard(float strength);
 	void applyFlashGuard(std::vector<linalg::vec<float, 3>>& linearRgbColors, int64_t nowMs = -1);
 
+	void setVibrance(float vibrance);
+	void applyVibrance(linalg::vec<float, 3>& color) const;
+
+	void setBlackLevel(float blackLevel);
+	void applyBlackLevel(linalg::vec<float, 3>& color) const;
+
 	std::optional<float> getMinimalBacklight();
 	void setMinimalBacklight(float minimalLevel, bool coloreBacklight);
 	void applyMinimalBacklight(linalg::vec<float, 3>& color) const;
@@ -192,6 +198,9 @@ private:
 	std::optional<float> _flashGuard;
 	float _adaptedLum = 0.0f;
 	int64_t _flashLastTimestampMs = 0;
+
+	std::optional<float> _vibrance;
+	std::optional<float> _blackLevelLinear;
 
 	std::optional<float> _minimalBacklight;
 	std::optional<bool>	_coloredBacklight;

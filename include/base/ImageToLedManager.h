@@ -67,4 +67,5 @@ private:
 	bool	_sparseProcessing;
 	bool	_subtitleFilter = false;
 	float	_edgeGradient = 0.0f;
+	float	_chromaWeight = 0.0f;
 };

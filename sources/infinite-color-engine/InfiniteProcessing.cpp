@@ -156,6 +156,12 @@ void InfiniteProcessing::updateCurrentConfig(const QJsonObject& config)
 	float flashGuard = config["flashGuard"].toDouble(0.0);
 	setFlashGuard(flashGuard);
 
+	float vibrance = config["vibrance"].toDouble(0.0);
+	setVibrance(vibrance);
+
+	float blackLevel = config["blackLevel"].toDouble(0.0);
+	setBlackLevel(blackLevel);
+
 	_currentConfig = config;
 }
 
@@ -197,7 +203,9 @@ void InfiniteProcessing::applyyAllProcessingSteps(std::vector<linalg::vec<float,
 			auto& color = *it;
 			applyTemperature(color);
 			calibrateColorInColorspace(colorCalibration, color);
+			applyVibrance(color);
 			applyScaleOutput(color);
+			applyBlackLevel(color);
 			color = srgbLinearToNonlinear(color);			
 			applyUserGamma(color);
 			applyBrightnessAndSaturation(color);			
@@ -806,6 +814,84 @@ void InfiniteProcessing::applyFlashGuard(std::vector<linalg::vec<float, 3>>& lin
 	const float tau = (frameLum > _adaptedLum) ? TAU_UP_SEC : TAU_DOWN_SEC;
 	const float alpha = 1.0f - std::exp(-dt / tau);
 	_adaptedLum += (frameLum - _adaptedLum) * alpha;
+}
+
+void InfiniteProcessing::setVibrance(float vibrance)
+{
+	const float clamped = std::clamp(vibrance, 0.0f, 1.0f);
+	if (clamped <= 0.001f)
+		_vibrance.reset();
+	else
+		_vibrance = clamped;
+
+	if (_log.size())
+	{
+		Info(_log, "--- VIBRANCE (ENABLED: {:s}) ---", ((_vibrance.has_value()) ? "true" : "false"));
+		if (_vibrance.has_value())
+		{
+			Info(_log, "STRENGTH: {:0.3f}", _vibrance.value());
+		}
+	}
+}
+
+void InfiniteProcessing::applyVibrance(linalg::vec<float, 3>& color) const
+{
+	if (!_vibrance.has_value())
+		return;
+
+	const float maxC = std::max({ color.x, color.y, color.z });
+	if (maxC <= 1e-6f)
+		return;
+
+	const float minC = std::min({ color.x, color.y, color.z });
+	const float sat = (maxC - minC) / maxC;
+	const float invSat = 1.0f - sat;
+	const float gain = 1.0f + _vibrance.value() * invSat * invSat;
+	const float y = 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
+	const float3 luma{ y, y, y };
+	color = linalg::clamp(luma + (color - luma) * gain, 0.0f, 1.0f);
+}
+
+void InfiniteProcessing::setBlackLevel(float blackLevel)
+{
+	const float clamped = std::clamp(blackLevel, 0.0f, 0.15f);
+	if (clamped <= 0.0005f)
+		_blackLevelLinear.reset();
+	else
+		_blackLevelLinear = srgbNonlinearToLinear(float3{ clamped, clamped, clamped }).x;
+
+	if (_log.size())
+	{
+		Info(_log, "--- OLED BLACK GATE (ENABLED: {:s}) ---", ((_blackLevelLinear.has_value()) ? "true" : "false"));
+		if (_blackLevelLinear.has_value())
+		{
+			Info(_log, "THRESHOLD (sRGB): {:0.3f} (linear: {:0.5f})", clamped, _blackLevelLinear.value());
+		}
+	}
+}
+
+void InfiniteProcessing::applyBlackLevel(linalg::vec<float, 3>& color) const
+{
+	if (!_blackLevelLinear.has_value())
+		return;
+
+	const float t = _blackLevelLinear.value();
+	const float lo = 0.5f * t;
+	const float hi = 1.5f * t;
+	const float y = 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
+	const float maxC = std::max({ color.x, color.y, color.z });
+	const float level = std::max(y, 0.5f * maxC);
+
+	if (level <= lo)
+	{
+		color = float3{ 0.0f, 0.0f, 0.0f };
+	}
+	else if (level < hi)
+	{
+		const float u = (level - lo) / (hi - lo);
+		const float smooth = u * u * (3.0f - 2.0f * u);
+		color *= smooth;
+	}
 }
 
 std::shared_ptr<const CalibrationSnapshot> InfiniteProcessing::getColorspaceCalibrationSnapshot()

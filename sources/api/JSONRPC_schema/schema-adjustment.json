@@ -193,6 +193,20 @@
 					"required" : false,
 					"minimum" : 0,
 					"maximum": 1.0
+				},
+				"vibrance" :
+				{
+					"type" : "number",
+					"required" : false,
+					"minimum" : 0,
+					"maximum": 1.0
+				},
+				"blackLevel" :
+				{
+					"type" : "number",
+					"required" : false,
+					"minimum" : 0,
+					"maximum": 0.15
 				}
 			},
 			"additionalProperties": false

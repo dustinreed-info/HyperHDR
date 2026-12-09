@@ -135,6 +135,23 @@
 			"default" : false,
 			"required" : true,
 			"propertyOrder" : 10
+		},
+		"sceneCutBoost" :
+		{
+			"type" : "number",
+			"format": "stepper",
+			"step" : 0.05,
+			"title" : "Scene-cut acceleration",
+			"minimum" : 0.0,
+			"maximum" : 1.0,
+			"default" : 0.5,
+			"required" : false,
+			"options": {
+				"dependencies": {
+					"type": ["HybridInterpolator", "HybridRgbInterpolator"]
+				}
+			},
+			"propertyOrder" : 11
 		}
 	},
 	"additionalProperties" : false

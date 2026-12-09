@@ -31,7 +31,8 @@ namespace hyperhdr
 			const quint8 instanceIndex,
 			const std::vector<LedString::Led>& leds,
 			const bool subtitleFilter = false,
-			const float edgeGradient = 0.0f);
+			const float edgeGradient = 0.0f,
+			const float chromaWeight = 0.0f);
 
 		unsigned width() const;
 		unsigned height() const;
@@ -53,6 +54,7 @@ namespace hyperhdr
 		int _mappingType;
 		const bool _subtitleFilter;
 		const float _edgeGradient;
+		const uint32_t _chromaScale;
 
 		std::vector<std::vector<uint32_t>> _colorsMap;
 		std::vector<std::vector<uint8_t>> _weightsMap;

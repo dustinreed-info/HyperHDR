@@ -64,6 +64,11 @@ void InfiniteHybridRgbInterpolator::setSmoothingFactor(float factor)
 	_smoothingFactor = std::max(0.0f, std::min(factor, 1.0f));
 }
 
+void InfiniteHybridRgbInterpolator::setSceneCutBoost(float boost)
+{
+	_sceneCutBoost = std::clamp(boost, 0.0f, 1.0f);
+}
+
 void InfiniteHybridRgbInterpolator::resetToColors(std::vector<float3> colors, float startTimeMs)
 {
 	_currentColorsRGB.clear();
@@ -93,7 +98,39 @@ void InfiniteHybridRgbInterpolator::setTargetColors(std::vector<float3>&& new_rg
 	}
 	else
 	{
-		if (_smoothingFactor > 0.f)
+		bool isSceneCut = false;
+		if (_sceneCutBoost > 0.001f && _targetColorsRGB.size() >= 4)
+		{
+			const size_t n = _targetColorsRGB.size();
+			size_t bigJumpCount = 0;
+			float sumJump = 0.0f;
+			float oldLumSum = 0.0f;
+			float newLumSum = 0.0f;
+			for (size_t i = 0; i < n; ++i)
+			{
+				const float3 d = linalg::abs(new_rgb_targets[i] - _targetColorsRGB[i]);
+				const float jump = d.x + d.y + d.z;
+				if (jump >= 0.45f)
+					++bigJumpCount;
+				sumJump += jump;
+				oldLumSum += 0.2126f * _targetColorsRGB[i].x + 0.7152f * _targetColorsRGB[i].y + 0.0722f * _targetColorsRGB[i].z;
+				newLumSum += 0.2126f * new_rgb_targets[i].x + 0.7152f * new_rgb_targets[i].y + 0.0722f * new_rgb_targets[i].z;
+			}
+			const float invN = 1.0f / static_cast<float>(n);
+			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= 0.40f)
+			{
+				isSceneCut = true;
+				const bool cutToDark = (oldLumSum * invN > 0.25f) && (newLumSum * invN < 0.06f);
+				const float snap = std::clamp((cutToDark ? 0.70f : 0.55f) * _sceneCutBoost, 0.0f, 0.90f);
+				for (size_t i = 0; i < n; ++i)
+				{
+					_currentColorsRGB[i] = linalg::lerp(_currentColorsRGB[i], new_rgb_targets[i], snap);
+					_velocitiesRGB[i] = cutToDark ? float3{ 0.0f, 0.0f, 0.0f } : (_velocitiesRGB[i] * (1.0f - snap));
+				}
+			}
+		}
+
+		if (_smoothingFactor > 0.f && !isSceneCut)
 		{
 			const float inv = 1.f - _smoothingFactor;
 			for (auto it_oldTargetColorsRGB = _targetColorsRGB.begin(),
@@ -134,33 +171,39 @@ void InfiniteHybridRgbInterpolator::updateCurrentColors(long long currentTimeMs,
 	float dt = std::clamp(static_cast<float>(currentTimeMs - _lastUpdate), 0.001f, 100.0f);
 	_lastUpdate = currentTimeMs;
 
-	auto computeChannelVec = [&](float3& cur, const float3& tgt, const float3& diff, float3& vel) -> bool {
+	// Sub-step spring integration at <= 8ms so high Game-Mode stiffness or frame hiccups stay unconditionally stable.
+	const int substeps = std::max(1, static_cast<int>(std::ceil(dt / 8.0f)));
+	const float subDtSec = (dt / static_cast<float>(substeps)) * 0.001f;
+
+	auto computeChannelVec = [&](float3& cur, const float3& tgt, float3& vel) -> bool {
 		constexpr float FINISH_COMPONENT_THRESHOLD = 0.0013732906f / 10.f;
 		constexpr float VELOCITY_THRESHOLD = 0.0005f;
 
-		if (linalg::maxelem(linalg::abs(diff)) < FINISH_COMPONENT_THRESHOLD && // color match
-			linalg::maxelem(linalg::abs(vel)) < VELOCITY_THRESHOLD) // speed should be almost zero
+		for (int s = 0; s < substeps; ++s)
 		{
-			cur = tgt;
-			vel = float3{ 0.f, 0.f, 0.f };
-			return false;
-		}
-		else
-		{
+			const float3 diff = tgt - cur;
+			if (linalg::maxelem(linalg::abs(diff)) < FINISH_COMPONENT_THRESHOLD && // color match
+				linalg::maxelem(linalg::abs(vel)) < VELOCITY_THRESHOLD) // speed should be almost zero
+			{
+				cur = tgt;
+				vel = float3{ 0.f, 0.f, 0.f };
+				return false;
+			}
+
 			float3 acc = _stiffness * diff - _damping * vel;
 
 			// integracja (Euler semi-implicit)
-			vel += acc * (dt * 0.001f);
-			cur += vel * (dt * 0.001f);
+			vel += acc * subDtSec;
+			cur += vel * subDtSec;
 
 			for (int i = 0; i < 3; i++)
 				if (cur[i] < minBrightness || cur[i] > 1.0f) {
 					vel[i] = 0.0f;
 					cur[i] = std::clamp(cur[i], minBrightness, 1.0f);
 				}
-
-			return true;
 		}
+
+		return true;
 	};
 
 	_isAnimationComplete = true;
@@ -169,7 +212,7 @@ void InfiniteHybridRgbInterpolator::updateCurrentColors(long long currentTimeMs,
 		cur != _currentColorsRGB.end() && tgt != _targetColorsRGB.end() && vel != _velocitiesRGB.end();
 		++cur, ++tgt, ++vel)
 	{
-		if (computeChannelVec(*cur, *tgt, *tgt - *cur, *vel))
+		if (computeChannelVec(*cur, *tgt, *vel))
 		{
 			_isAnimationComplete = false;
 		}

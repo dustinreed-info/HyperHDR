@@ -27,5 +27,6 @@ public:
 	virtual void setSpringiness(float /*stiffness*/, float /*damping*/) {};
 	virtual void setMaxLuminanceChangePerFrame(float /*maxYChangePerFrame*/) {};
 	virtual void setSmoothingFactor(float /*factor*/) {};
+	virtual void setSceneCutBoost(float /*boost*/) {};
 	bool isAnimationComplete() { return _isAnimationComplete; }
 };

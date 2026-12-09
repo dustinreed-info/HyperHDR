@@ -51,7 +51,8 @@ ImageColorAveraging::ImageColorAveraging(
 				const quint8 /*instanceIndex*/,
 				const std::vector<LedString::Led>& leds,
 				const bool subtitleFilter,
-				const float edgeGradient)
+				const float edgeGradient,
+				const float chromaWeight)
 	: _width(width)
 	, _height(height)
 	, _sparseProcessing(sparseProcessing)
@@ -59,6 +60,7 @@ ImageColorAveraging::ImageColorAveraging(
 	, _verticalBorder(verticalBorder)
 	, _subtitleFilter(subtitleFilter)
 	, _edgeGradient(std::clamp(edgeGradient, 0.0f, 1.0f))
+	, _chromaScale(static_cast<uint32_t>(std::lround(std::clamp(chromaWeight, 0.0f, 1.0f) * 12.0f)))
 	, _colorsMap()
 	, _weightsMap()
 	, _weightSums()
@@ -398,9 +400,15 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 		if (mode == DARK_TEXT ? isDarkText(r, g, b) : (isBrightText(r, g, b) || isTextEdge(offset, r, g, b)))
 			continue;
 		const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
-		if (weighted)
+		uint_fast64_t w = weighted ? static_cast<uint_fast64_t>(weights[k]) : 1U;
+		if (_chromaScale > 0)
 		{
-			const uint_fast64_t w = weights[k];
+			const unsigned hi = std::max({ r, g, b });
+			const unsigned lo = std::min({ r, g, b });
+			w *= (256U + static_cast<uint_fast64_t>(_chromaScale) * (hi - lo));
+		}
+		if (w != 1U)
+		{
 			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * w;
 			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * w;
 			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * w;
@@ -428,7 +436,33 @@ float3 ImageColorAveraging::calcMulticolorForLeds(const Image<ColorRgb>& image, 
 
 	const uint8_t* imgData = image.rawMem();
 
-	if (!weights.empty() && weights.size() == colors.size() && weightSum > 0)
+	const bool weighted = (!weights.empty() && weights.size() == colors.size() && weightSum > 0);
+	if (_chromaScale > 0)
+	{
+		const uint32_t* cPtr = colors.data();
+		const uint8_t* wPtr = weighted ? weights.data() : nullptr;
+		const size_t n = colors.size();
+		uint64_t totalWeight = 0;
+		for (size_t k = 0; k < n; ++k)
+		{
+			const uint32_t colorOffset = cPtr[k];
+			const unsigned r = imgData[colorOffset];
+			const unsigned g = imgData[colorOffset + 1];
+			const unsigned b = imgData[colorOffset + 2];
+			const unsigned hi = std::max({ r, g, b });
+			const unsigned lo = std::min({ r, g, b });
+			const uint_fast64_t baseW = wPtr ? static_cast<uint_fast64_t>(wPtr[k]) : 1U;
+			const uint_fast64_t wEff = baseW * (256U + static_cast<uint_fast64_t>(_chromaScale) * (hi - lo));
+			const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
+			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * wEff;
+			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * wEff;
+			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * wEff;
+			totalWeight += wEff;
+		}
+		return (static_cast<float3>(sumLinear) / static_cast<float>(totalWeight)) / 65535.0f;
+	}
+
+	if (weighted)
 	{
 		const uint32_t* cPtr = colors.data();
 		const uint8_t* wPtr = weights.data();

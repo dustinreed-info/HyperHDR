@@ -64,6 +64,11 @@ void InfiniteHybridInterpolator::setMaxLuminanceChangePerFrame(float maxYChangeP
 	_maxLuminanceChangePerStep = maxYChangePerFrame;
 }
 
+void InfiniteHybridInterpolator::setSceneCutBoost(float boost)
+{
+	_sceneCutBoost = std::clamp(boost, 0.0f, 1.0f);
+}
+
 void InfiniteHybridInterpolator::resetToColors(std::vector<float3> colors, float startTimeMs)
 {
 	_currentColorsYUV.clear();
@@ -100,6 +105,36 @@ void InfiniteHybridInterpolator::setTargetColors(std::vector<float3>&& new_rgb_t
 	}
 	else
 	{
+		if (_sceneCutBoost > 0.001f && _targetColorsYUV.size() >= 4)
+		{
+			const size_t n = _targetColorsYUV.size();
+			size_t bigJumpCount = 0;
+			float sumJump = 0.0f;
+			float oldLumSum = 0.0f;
+			float newLumSum = 0.0f;
+			for (size_t i = 0; i < n; ++i)
+			{
+				const float3 d = linalg::abs(new_rgb_to_yuv_targets[i] - _targetColorsYUV[i]);
+				const float jump = d.x + d.y + d.z;
+				if (jump >= 0.22f)
+					++bigJumpCount;
+				sumJump += jump;
+				oldLumSum += _targetColorsYUV[i].x;
+				newLumSum += new_rgb_to_yuv_targets[i].x;
+			}
+			const float invN = 1.0f / static_cast<float>(n);
+			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= 0.20f)
+			{
+				const bool cutToDark = (oldLumSum * invN > 0.25f) && (newLumSum * invN < 0.06f);
+				const float snap = std::clamp((cutToDark ? 0.70f : 0.55f) * _sceneCutBoost, 0.0f, 0.90f);
+				for (size_t i = 0; i < n; ++i)
+				{
+					_currentColorsYUV[i] = linalg::lerp(_currentColorsYUV[i], new_rgb_to_yuv_targets[i], snap);
+					_velocitiesYUV[i] = cutToDark ? float3{ 0.0f, 0.0f, 0.0f } : (_velocitiesYUV[i] * (1.0f - snap));
+				}
+			}
+		}
+
 		_targetColorsYUV = std::move(new_rgb_to_yuv_targets);
 		_isAnimationComplete = false;
 	}
@@ -129,44 +164,50 @@ void InfiniteHybridInterpolator::updateCurrentColors(long long currentTimeMs, fl
 	float dt = std::clamp(static_cast<float>(currentTimeMs - _lastUpdate), 0.001f, 100.0f);
 	_lastUpdate = currentTimeMs;
 
-	auto computeChannelVec = [&](float3& cur, const float3& diff, float3& vel) -> bool {
+	// Sub-step spring integration at <= 8ms so high Game-Mode stiffness or frame hiccups stay unconditionally stable.
+	const int substeps = std::max(1, static_cast<int>(std::ceil(dt / 8.0f)));
+	const float subDtSec = (dt / static_cast<float>(substeps)) * 0.001f;
+	const float subMaxLum = (_maxLuminanceChangePerStep > 0.f) ? (_maxLuminanceChangePerStep / static_cast<float>(substeps)) : 0.f;
+
+	auto computeChannelVec = [&](float3& cur, const float3& tgt, float3& vel) -> bool {
 		constexpr float FINISH_COMPONENT_THRESHOLD = 0.0013732906f / 10.f;
 		constexpr float VELOCITY_THRESHOLD = 0.0005f;
+		const float3 minLimits{ minBrightness, -0.5f, -0.5f };
+		constexpr float3 maxLimits{ 1.0f, 0.5f, 0.5f };
 
-		if (linalg::maxelem(linalg::abs(diff)) < FINISH_COMPONENT_THRESHOLD && // color match
-			linalg::maxelem(linalg::abs(vel)) < VELOCITY_THRESHOLD) // speed should be almost zero
+		for (int s = 0; s < substeps; ++s)
 		{
-			cur += diff;
-			vel = float3{ 0.f, 0.f, 0.f };
-			return false;
-		}
-		else
-		{
+			const float3 diff = tgt - cur;
+			if (linalg::maxelem(linalg::abs(diff)) < FINISH_COMPONENT_THRESHOLD && // color match
+				linalg::maxelem(linalg::abs(vel)) < VELOCITY_THRESHOLD) // speed should be almost zero
+			{
+				cur = tgt;
+				vel = float3{ 0.f, 0.f, 0.f };
+				return false;
+			}
+
 			float3 acc = _stiffness * diff - _damping * vel;
 
 			// integracja (Euler semi-implicit)
-			vel += acc * (dt * 0.001f);
-			float3 step = vel * (dt * 0.001f);
+			vel += acc * subDtSec;
+			float3 step = vel * subDtSec;
 
-			if (_maxLuminanceChangePerStep > 0.f && fabs(step[0]) > _maxLuminanceChangePerStep)
+			if (subMaxLum > 0.f && fabs(step[0]) > subMaxLum)
 			{
-				float scale = _maxLuminanceChangePerStep / fabs(step[0]);
+				float scale = subMaxLum / fabs(step[0]);
 				step *= scale;
-
 				vel *= scale;
 			}
 			cur += step;
 
-			const float3 minLimits{ minBrightness, -0.5f, -0.5f };
-			constexpr float3 maxLimits{ 1.0f, 0.5f, 0.5f };
-			for(int i = 0; i < 3; i++)
-				if (cur[i] < minLimits[i] || cur[i] > maxLimits[i]){
+			for (int i = 0; i < 3; i++)
+				if (cur[i] < minLimits[i] || cur[i] > maxLimits[i]) {
 					vel[i] = 0.0f;
 					cur[i] = std::clamp(cur[i], minLimits[i], maxLimits[i]);
 				}
-
-			return true;
 		}
+
+		return true;
 	};
 
 	_isAnimationComplete = true;
@@ -175,7 +216,7 @@ void InfiniteHybridInterpolator::updateCurrentColors(long long currentTimeMs, fl
 		cur != _currentColorsYUV.end() && tgt != _targetColorsYUV.end() && vel != _velocitiesYUV.end();
 		++cur, ++tgt, ++vel)
 	{
-		if (computeChannelVec(*cur, *tgt - *cur, *vel))
+		if (computeChannelVec(*cur, *tgt, *vel))
 		{
 			_isAnimationComplete = false;
 		}

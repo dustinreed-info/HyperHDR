@@ -81,6 +81,7 @@ private:
 		float		  stiffness;
 		float		  damping;
 		float		  y_limit;
+		float		  sceneCutBoost = 0.5f;
 	};
 
 	std::vector<std::unique_ptr<SmoothingConfig>> _configurations;
