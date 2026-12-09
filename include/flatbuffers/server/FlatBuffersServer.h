@@ -80,4 +80,9 @@ private:
 	int			_flatbufferToneMappingMode;
 	bool		_quarterOfFrameMode;
 	bool		_active;
+
+	bool		_loadedLutValid = false;
+	QString		_loadedUserLutFile;
+	PixelFormat	_loadedLutPixelFormat = PixelFormat::NO_CHANGE;
+	int			_loadedLutHdrMode = -1;
 };

@@ -248,6 +248,17 @@ void InfiniteProcessing::applyyAllProcessingSteps(std::vector<linalg::vec<float,
 
 std::optional<float> InfiniteProcessing::getMinimalBacklight()
 {
+	if (!_minimalBacklight.has_value())
+		return std::nullopt;
+
+	if (_scaleOutput.has_value())
+	{
+		const float s = std::clamp(_scaleOutput.value(), 0.0f, 1.0f);
+		if (s <= 0.0001f)
+			return std::nullopt;
+		return _minimalBacklight.value() * s;
+	}
+
 	return _minimalBacklight;
 }
 
@@ -289,16 +300,25 @@ void InfiniteProcessing::applyMinimalBacklight(linalg::vec<float, 3>& color) con
 	if (!_minimalBacklight.has_value() || !_coloredBacklight.has_value())
 		return;
 
+	float effectiveMin = _minimalBacklight.value();
+	if (_scaleOutput.has_value())
+	{
+		const float s = std::clamp(_scaleOutput.value(), 0.0f, 1.0f);
+		if (s <= 0.0001f)
+			return;
+		effectiveMin *= s;
+	}
+
 	if (_coloredBacklight.value())
 	{
-		color = linalg::max(color, float3{ _minimalBacklight.value()});
+		color = linalg::max(color, float3{ effectiveMin });
 	}
 	else
 	{
 		float avVal = (color.x + color.y + color.z) / 3.0f;
-		if (avVal < _minimalBacklight)
+		if (avVal < effectiveMin)
 		{
-			color = float3{ _minimalBacklight.value() };
+			color = float3{ effectiveMin };
 		}
 	}
 }
@@ -349,7 +369,11 @@ void InfiniteProcessing::generateColorspace(
 			printfInfo(is_identity, use_primaries_only, target_red, target_green, target_blue, target_cyan, target_magenta, target_yellow, target_white, target_black);
 		}
 
-		if (is_identity) return;
+		if (is_identity)
+		{
+			_colorCalibrationData.update({}, {}, CalibrationMode::None);
+			return;
+		}
 
 		mode = CalibrationMode::Matrix;
 		primary_calib_matrix = {
@@ -387,7 +411,11 @@ void InfiniteProcessing::generateColorspace(
 			printfInfo(is_identity, use_primaries_only, target_red, target_green, target_blue, target_cyan, target_magenta, target_yellow, target_white, target_black);
 		}
 
-		if (is_identity) return;
+		if (is_identity)
+		{
+			_colorCalibrationData.update({}, {}, CalibrationMode::None);
+			return;
+		}
 
 		mode = CalibrationMode::Lut;
 		lut.resize(LUT_DIMENSION * LUT_DIMENSION * LUT_DIMENSION);

@@ -96,6 +96,7 @@ void FlatBuffersServer::signalRequestSourceHandler(hyperhdr::Components componen
 			else
 			{
 				_lutBufferInit = false;
+				_loadedLutValid = false;
 				_lut.resize(0);
 			}
 
@@ -190,7 +191,10 @@ void FlatBuffersServer::handlerNewConnection()
 				}
 			}
 			else
+			{
 				socket->close();
+				socket->deleteLater();
+			}
 		}
 	}
 	while (_domain != nullptr && _domain->hasPendingConnections())
@@ -281,6 +285,16 @@ QString FlatBuffersServer::GetSharedLut()
 
 void FlatBuffersServer::loadLutFile()
 {
+	if (_lutBufferInit && _loadedLutValid
+		&& _loadedUserLutFile == _userLutFile
+		&& _loadedLutPixelFormat == _currentLutPixelFormat
+		&& _loadedLutHdrMode == _hdrToneMappingEnabled)
+	{
+		Debug(_log, "Skipping redundant LUT reload (already loaded: '{:s}', format: {:s}, hdr: {:d})",
+			(_loadedUserLutFile), (pixelFormatToString(_loadedLutPixelFormat)), _loadedLutHdrMode);
+		return;
+	}
+
 	QString fileName1 = QString("%1%2").arg(_configurationPath).arg("/flat_lut_lin_tables.3d");
 	QString fileName2 = QString("%1%2").arg(_configurationPath).arg("/lut_lin_tables.3d");
 	QString fileName3 = QString("%1%2").arg(GetSharedLut()).arg("/lut_lin_tables.3d");
@@ -306,6 +320,17 @@ void FlatBuffersServer::loadLutFile()
 	}
 
 	LutLoader::loadLutFile(_log, _currentLutPixelFormat, files);
+	if (_lutBufferInit)
+	{
+		_loadedLutValid = true;
+		_loadedUserLutFile = _userLutFile;
+		_loadedLutPixelFormat = _currentLutPixelFormat;
+		_loadedLutHdrMode = _hdrToneMappingEnabled;
+	}
+	else
+	{
+		_loadedLutValid = false;
+	}
 }
 
 void FlatBuffersServer::handlerImportFromProto(int priority, int duration, const Image<ColorRgb>& image, QString clientDescription)
@@ -436,6 +461,7 @@ void FlatBuffersServer::signalSetLutHandler(MemoryBuffer<uint8_t>* lut)
 	if (lut != nullptr && _lut.size() >= lut->size())
 	{
 		memcpy(_lut.data(), lut->data(), lut->size());
+		_loadedLutValid = false;
 		Info(_log, "The byte array loaded into LUT");
 	}
 	else
