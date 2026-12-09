@@ -57,6 +57,19 @@
 			"default": false,
 			"propertyOrder": 6
 		},
+		"ddp16bit": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledDdp16bit",
+			"default": false,
+			"options": {
+				"dependencies": {
+					"useDdp": true,
+					"enable_ice_rgbw": false
+				}
+			},
+			"propertyOrder": 6.5
+		},
 		"enable_ice_rgbw": {
 			"type": "boolean",
 			"format": "checkbox",

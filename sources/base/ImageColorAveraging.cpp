@@ -139,15 +139,20 @@ ImageColorAveraging::ImageColorAveraging(
 		const int32_t increment = (sparseIndexes) ? 2 : 1;
 		const bool useWeights = (_edgeGradient > 0.001f);
 		const bool trimCone = (_edgeGradient >= 0.5f && totalSize >= 16);
-		const bool nearTop = (led.minY_frac <= 0.02);
-		const bool nearBottom = (led.maxY_frac >= 0.98);
-		const bool nearLeft = (led.minX_frac <= 0.02);
-		const bool nearRight = (led.maxX_frac >= 0.98);
+		// Allow up to 6% edge gap so bezel-weighted cones still activate when overscan margins are configured.
+		const bool nearTop = (led.minY_frac <= 0.06);
+		const bool nearBottom = (led.maxY_frac >= 0.94);
+		const bool nearLeft = (led.minX_frac <= 0.06);
+		const bool nearRight = (led.maxX_frac >= 0.94);
 		const float aspect = static_cast<float>(std::max<int32_t>(1, actualWidth)) / static_cast<float>(std::max<int32_t>(1, actualHeight));
 		const float boxWPhys = static_cast<float>(led.maxX_frac - led.minX_frac) * aspect;
 		const float boxHPhys = static_cast<float>(led.maxY_frac - led.minY_frac);
 		const bool horizEdge = (nearTop != nearBottom) && (!(nearLeft != nearRight) || boxHPhys >= boxWPhys);
 		const bool vertEdge = (nearLeft != nearRight) && !horizEdge;
+		// Scale the along-edge axis by physical box proportions so narrow high-density LED boxes don't over-trim along the bezel.
+		const float alongScale = horizEdge
+			? std::clamp(0.5f * boxWPhys / std::max(boxHPhys, 1e-4f), 0.35f, 1.0f)
+			: (vertEdge ? std::clamp(0.5f * boxHPhys / std::max(boxWPhys, 1e-4f), 0.35f, 1.0f) : 1.0f);
 		const float spanX = static_cast<float>(std::max<int32_t>(1, maxXLedCount - 1 - minX_idx));
 		const float spanY = static_cast<float>(std::max<int32_t>(1, maxYLedCount - 1 - minY_idx));
 
@@ -199,7 +204,8 @@ ImageColorAveraging::ImageColorAveraging(
 							ra = 2.0f * v - 1.0f;
 						}
 
-						const float r2 = rd * rd + ra * ra;
+						const float raScaled = ra * alongScale;
+						const float r2 = rd * rd + raScaled * raScaled;
 						if (trimCone && r2 > 1.10f)
 							continue;
 

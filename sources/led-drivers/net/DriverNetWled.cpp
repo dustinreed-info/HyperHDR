@@ -3,6 +3,7 @@
 #include <infinite-color-engine/ColorSpace.h>
 #include <HyperhdrConfig.h>
 #include <QString>
+#include <cmath>
 #ifdef ENABLE_BONJOUR
 	#include <bonjour/DiscoveryWrapper.h>
 #endif
@@ -16,6 +17,7 @@ DriverNetWled::DriverNetWled(const QJsonObject& deviceConfig)
 	, _apiPort(80)
 	, _warlsStreamPort(21324)
 	, _useDdp(false)
+	, _ddp16bit(false)
 	, _overrideBrightness(true)
 	, _brightnessLevel(255)
 	, _restoreConfig(false)
@@ -57,6 +59,9 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 
 		_useDdp = deviceConfig["useDdp"].toBool(false);
 		Debug(_log, "Use DDP        : {:s}", (_useDdp) ? "true" : "false");
+
+		_ddp16bit = deviceConfig["ddp16bit"].toBool(false);
+		Debug(_log, "DDP 16-bit RGB : {:s}", (_ddp16bit) ? "true" : "false");
 
 		_enable_ice_rgbw = deviceConfig["enable_ice_rgbw"].toBool(false);
 		_ice_white_mixer_threshold = static_cast<float>(deviceConfig["ice_white_mixer_threshold"].toDouble(0.0));
@@ -333,6 +338,63 @@ int DriverNetWled::writeRawChannels(const uint8_t* data, std::size_t ledCount, b
 	return static_cast<int>(totalBytes);
 }
 
+// Encode float3 RGB frames directly as 16-bit big-endian DDP RGB48 (dataType 0x0C) with zero heap allocations.
+int DriverNetWled::writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors)
+{
+	constexpr std::size_t ddpHeader = 10;
+	constexpr std::size_t bytesPerLed = 6;
+	constexpr std::size_t maxChunkLeds = 240; // 240 * 6 = 1440 bytes + 10-byte header = 1450 bytes
+	const std::size_t ledCount = colors.size();
+	const std::size_t totalBytes = ledCount * bytesPerLed;
+
+	_ddpSequenceNum = (_ddpSequenceNum % 0x0F) + 1;
+
+	auto toU16 = [](float v) -> uint16_t {
+		return static_cast<uint16_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 65535.0f));
+	};
+
+	int lastRc = 0;
+	std::size_t ledOffset = 0;
+	while (ledOffset < ledCount)
+	{
+		const std::size_t chunkLeds = std::min<std::size_t>(ledCount - ledOffset, maxChunkLeds);
+		const std::size_t chunkBytes = chunkLeds * bytesPerLed;
+		const uint32_t byteOffset = static_cast<uint32_t>(ledOffset * bytesPerLed);
+		const bool isLast = (ledOffset + chunkLeds >= ledCount);
+
+		_udpPacket[0] = isLast ? 0x41 : 0x40;
+		_udpPacket[1] = _ddpSequenceNum;
+		_udpPacket[2] = 0x0C;
+		_udpPacket[3] = 0x01;
+		_udpPacket[4] = static_cast<uint8_t>((byteOffset >> 24) & 0xFF);
+		_udpPacket[5] = static_cast<uint8_t>((byteOffset >> 16) & 0xFF);
+		_udpPacket[6] = static_cast<uint8_t>((byteOffset >> 8) & 0xFF);
+		_udpPacket[7] = static_cast<uint8_t>(byteOffset & 0xFF);
+		_udpPacket[8] = static_cast<uint8_t>((chunkBytes >> 8) & 0xFF);
+		_udpPacket[9] = static_cast<uint8_t>(chunkBytes & 0xFF);
+
+		uint8_t* dst = _udpPacket.data() + ddpHeader;
+		for (std::size_t i = 0; i < chunkLeds; ++i)
+		{
+			const auto& c = colors[ledOffset + i];
+			const uint16_t r = toU16(c.x);
+			const uint16_t g = toU16(c.y);
+			const uint16_t b = toU16(c.z);
+			*dst++ = static_cast<uint8_t>(r >> 8);
+			*dst++ = static_cast<uint8_t>(r & 0xFF);
+			*dst++ = static_cast<uint8_t>(g >> 8);
+			*dst++ = static_cast<uint8_t>(g & 0xFF);
+			*dst++ = static_cast<uint8_t>(b >> 8);
+			*dst++ = static_cast<uint8_t>(b & 0xFF);
+		}
+
+		lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
+		ledOffset += chunkLeds;
+	}
+
+	return (ledCount <= maxChunkLeds) ? lastRc : static_cast<int>(totalBytes);
+}
+
 // Preserve the v22 DRGB/DNRGB packet layout without allocating for each frame.
 int DriverNetWled::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 {
@@ -347,14 +409,20 @@ int DriverNetWled::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 
 std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonlinearRgbColors)
 {
-	if (nonlinearRgbColors->empty() || !_enable_ice_rgbw)
+	const bool useRgb48 = (_useDdp && _ddp16bit && !_enable_ice_rgbw);
+	if (nonlinearRgbColors->empty() || (!_enable_ice_rgbw && !useRgb48))
 	{
-		return { _enable_ice_rgbw, 0 };
+		return { _enable_ice_rgbw || useRgb48, 0 };
 	}
 
 	if (nonlinearRgbColors->size() != _ledCount)
 	{
 		setLedCount(static_cast<int>(nonlinearRgbColors->size()));
+	}
+
+	if (useRgb48)
+	{
+		return { true, writeDdpRgb48(*nonlinearRgbColors) };
 	}
 
 	const std::size_t rgbwBytes = nonlinearRgbColors->size() * 4;

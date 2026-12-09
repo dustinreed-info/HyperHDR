@@ -28,12 +28,14 @@ private:
 	bool initRestAPI(QString hostname, int port);
 	QString getOnOffRequest(bool isOn) const;
 	int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
+	int writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors);
 	std::unique_ptr<ProviderRestApi> _restApi;
 
 	QString _hostname;
 	int		_apiPort;
 	int		_warlsStreamPort;
 	bool	_useDdp;
+	bool	_ddp16bit;
 	bool	_overrideBrightness;
 	int		_brightnessLevel;
 	bool	_restoreConfig;

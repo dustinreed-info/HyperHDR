@@ -1151,6 +1151,7 @@
   "wledBrightnessOverride": "Override WLED brightness",
   "wledCustomBrightnessLevel": "Custom WLED brightness level",
   "wledUseDdp": "Use DDP protocol (port 4048)",
+  "wledDdp16bit": "Send 16-bit RGB48 over DDP (requires compatible WLED fork)",
   "edt_conf_mqtt_heading_title": "MQTT client",
   "conf_network_mqtt_intro": "Registration of HyperHDR services with the MQTT broker.",
   "edt_conf_mqtt_ip_title": "Hostname",

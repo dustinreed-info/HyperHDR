@@ -22,17 +22,23 @@ def extract_method(src, sig):
         end += 1
     return src[start:end]
 
-method = (extract_method(source, "int DriverNetWled::writeRawChannels(") + "\n" if not args.baseline else "") + extract_method(source, "int DriverNetWled::writeFiniteColors(")
+method = (
+    (extract_method(source, "int DriverNetWled::writeRawChannels(") + "\n"
+     + extract_method(source, "int DriverNetWled::writeDdpRgb48(") + "\n")
+    if not args.baseline else ""
+) + extract_method(source, "int DriverNetWled::writeFiniteColors(")
 build = root / "build-wled-packets" / (("baseline" if args.baseline else "optimized") + ("-sanitized" if args.sanitize else ""))
 build.mkdir(parents=True, exist_ok=True)
 harness = r'''
 #include <array>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <cstdlib>
 #include <iostream>
 #include <new>
+#include <linalg.h>
 #include <image/ColorRgb.h>
 static bool tracking = false;
 static std::size_t allocations = 0;
@@ -60,6 +66,7 @@ public:
         return result;
     }
     int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
+    int writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors);
     int writeFiniteColors(const std::vector<ColorRgb>& colors);
 };
 ''' + method + r'''
@@ -153,6 +160,41 @@ int main() {
     sender.result = 0; sender.packetCount = 0;
     require(sender.writeFiniteColors(sk) == 0 && sender.packets[0].size == 500);
     std::vector<uint8_t> skRgbw(165 * 4, 0);
+    std::vector<linalg::aliases::float3> skFloat(165, linalg::aliases::float3{0.002f, 0.5f, 1.0f});
+    // Verify DDP 16-bit RGB48 framing (dataType 0x0C), 240-LED chunking, and big-endian rounding
+    for (unsigned count : {1u, 165u, 240u, 241u, 500u}) {
+        std::vector<linalg::aliases::float3> f(count);
+        for (unsigned i = 0; i < count; ++i) {
+            f[i] = linalg::aliases::float3{
+                float(i % 256) / 255.0f,
+                (i == 0) ? (0.5f / 255.0f) : 0.5f,
+                1.0f
+            };
+        }
+        sender._useDdp = true; sender._ddpSequenceNum = 14; sender.packetCount = 0; sender.result = 0;
+        sender.writeDdpRgb48(f);
+        require(sender.packetCount == (count + 239u) / 240u);
+        unsigned byteOff = 0;
+        for (unsigned p = 0; p < sender.packetCount; ++p) {
+            auto& pkt = sender.packets[p];
+            bool isLast = (p + 1 == sender.packetCount);
+            require(pkt.data[0] == (isLast ? 0x41 : 0x40));
+            require(pkt.data[1] == 15);
+            require(pkt.data[2] == 0x0C);
+            require(pkt.data[3] == 0x01);
+            uint32_t hdrOff = (uint32_t(pkt.data[4])<<24)|(uint32_t(pkt.data[5])<<16)|(uint32_t(pkt.data[6])<<8)|pkt.data[7];
+            uint16_t hdrLen = (uint16_t(pkt.data[8])<<8)|pkt.data[9];
+            require(hdrOff == byteOff && hdrLen == pkt.size - 10 && hdrLen % 6 == 0);
+            if (p == 0) {
+                uint16_t r0 = (uint16_t(pkt.data[10])<<8)|pkt.data[11];
+                uint16_t g0 = (uint16_t(pkt.data[12])<<8)|pkt.data[13];
+                uint16_t b0 = (uint16_t(pkt.data[14])<<8)|pkt.data[15];
+                require(r0 == 0 && g0 == 129 && b0 == 65535);
+            }
+            byteOff += hdrLen;
+        }
+        require(byteOff == count * 6u);
+    }
     allocations = 0; tracking = true;
     for (unsigned i = 0; i < 1000; ++i) {
         sender.packetCount = 0;
@@ -161,6 +203,8 @@ int main() {
         sender.packetCount = 0;
         sender._useDdp = true;
         sender.writeRawChannels(skRgbw.data(), 165, true);
+        sender.packetCount = 0;
+        sender.writeDdpRgb48(skFloat);
     }
     tracking = false;
     std::cout << "{\"checks\":" << checks << ",\"steady166FrameAllocationsPer1000\":" << allocations << "}\n";
@@ -169,7 +213,7 @@ int main() {
 cpp = build / "actual-sender-model.cpp"
 cpp.write_text(harness)
 flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if args.sanitize else []
-command = ["g++", "-std=c++20", "-O2", "-I", str(root / "include"), *flags, str(cpp), "-o", str(build / "probe")]
+command = ["g++", "-std=c++20", "-O2", "-I", str(root / "include"), "-I", str(root / "external" / "linalg"), *flags, str(cpp), "-o", str(build / "probe")]
 subprocess.run(command, check=True)
 result = json.loads(subprocess.check_output([str(build / "probe")], text=True))
 expected = 1000 if args.baseline else 0
