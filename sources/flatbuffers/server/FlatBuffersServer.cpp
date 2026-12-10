@@ -425,19 +425,20 @@ void FlatBuffersServer::handlerImageReceived(int priority, FlatBuffersParser::Fl
 				flatImage->size, flatImage->width, flatImage->height);
 		}
 
+		const int effectiveStride = (flatImage->firstPlane.stride > 0) ? flatImage->firstPlane.stride : flatImage->width;
+		const int expectedSize = (effectiveStride * flatImage->height * 3) / 2;
 		if (!_lutBufferInit)
 		{
 			requestLUT();
 		}
-		else if (flatImage->size != ((flatImage->width * flatImage->height * 3) / 2) || flatImage->size == 0)
+		else if (flatImage->width <= 0 || flatImage->height <= 0 || effectiveStride < flatImage->width || flatImage->size != expectedSize || flatImage->size == 0)
 		{
-			Error(_log, "The NV12 image data size ({:d}) does not match the width and height ({:d}) or it's empty", flatImage->size, ((flatImage->width * flatImage->height * 3) / 2));
+			Error(_log, "The NV12 image data size ({:d}) does not match stride/dimensions ({:d}) or it's empty", flatImage->size, expectedSize);
 		}
-		else if ((flatImage->firstPlane.stride != flatImage->secondPlane.stride) ||
-			(flatImage->firstPlane.stride != 0 && flatImage->firstPlane.stride != flatImage->width))
+		else if (flatImage->firstPlane.stride != flatImage->secondPlane.stride)
 		{
-			Error(_log, "The NV12 image data contains incorrect stride size: {:d} and {:d}, expected {:d} or 0",
-						flatImage->firstPlane.stride, flatImage->secondPlane.stride, flatImage->width);
+			Error(_log, "The NV12 image data contains mismatched stride sizes: {:d} and {:d}",
+						flatImage->firstPlane.stride, flatImage->secondPlane.stride);
 		}
 		else
 		{
@@ -445,7 +446,7 @@ void FlatBuffersServer::handlerImageReceived(int priority, FlatBuffersParser::Fl
 
 			FrameDecoder::dispatchProcessImageVector[_quarterOfFrameMode][_hdrToneMappingEnabled][false](
 				0, 0, 0, 0,
-				flatImage->firstPlane.data, flatImage->secondPlane.data, flatImage->width, flatImage->height, flatImage->width, PixelFormat::NV12, _lut.data(), image, nullptr);
+				flatImage->firstPlane.data, flatImage->secondPlane.data, flatImage->width, flatImage->height, effectiveStride, PixelFormat::NV12, _lut.data(), image, nullptr);
 
 			emit GlobalSignals::getInstance()->SignalSetGlobalImage(priority, image, timeout_ms, origin, clientDescription);
 		}

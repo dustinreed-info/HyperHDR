@@ -24,6 +24,7 @@ public:
 	void setSpringiness(float stiffness, float damping) override;
 	void setSmoothingFactor(float factor) override;
 	void setSceneCutBoost(float boost) override;
+	void setPerceptualSpace(bool enabled) override;
 
 	void resetToColors(std::vector<linalg::aliases::float3> colors, float startTimeMs);
 	static void test();
@@ -32,6 +33,8 @@ private:
 	std::vector<linalg::aliases::float3> _targetColorsRGB;
 	std::vector<linalg::aliases::float3> _currentColorsRGB;
 	std::vector<linalg::aliases::float3> _velocitiesRGB;
+	std::vector<linalg::aliases::float3> _exactTargetRGB;
+	std::optional<std::vector<linalg::aliases::float3>> _cachedOutputRGB;
 
 	float _initialDuration = 150.0f;
 	long long _startAnimationTimeMs = 0;
@@ -41,4 +44,5 @@ private:
 	float _damping = 26.0f;
 	float _smoothingFactor = 0.0f;
 	float _sceneCutBoost = 0.5f;
+	bool _perceptualSpace = true;
 };

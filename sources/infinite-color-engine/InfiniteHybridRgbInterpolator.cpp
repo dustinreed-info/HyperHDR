@@ -69,6 +69,15 @@ void InfiniteHybridRgbInterpolator::setSceneCutBoost(float boost)
 	_sceneCutBoost = std::clamp(boost, 0.0f, 1.0f);
 }
 
+void InfiniteHybridRgbInterpolator::setPerceptualSpace(bool enabled)
+{
+	if (_perceptualSpace != enabled)
+	{
+		_perceptualSpace = enabled;
+		resetState();
+	}
+}
+
 void InfiniteHybridRgbInterpolator::resetToColors(std::vector<float3> colors, float startTimeMs)
 {
 	_currentColorsRGB.clear();
@@ -88,6 +97,13 @@ void InfiniteHybridRgbInterpolator::setTargetColors(std::vector<float3>&& new_rg
 
 	startTimeMs -= delta;
 
+	_exactTargetRGB = new_rgb_targets;
+	if (_perceptualSpace)
+	{
+		for (auto& c : new_rgb_targets)
+			c = ColorSpaceMath::srgb_to_oklab(c);
+	}
+
 	if (_currentColorsRGB.size() != new_rgb_targets.size())
 	{
 		_lastUpdate = startTimeMs;
@@ -106,18 +122,28 @@ void InfiniteHybridRgbInterpolator::setTargetColors(std::vector<float3>&& new_rg
 			float sumJump = 0.0f;
 			float oldLumSum = 0.0f;
 			float newLumSum = 0.0f;
+			const float jumpThresh = _perceptualSpace ? 0.22f : 0.45f;
+			const float avgJumpThresh = _perceptualSpace ? 0.20f : 0.40f;
 			for (size_t i = 0; i < n; ++i)
 			{
 				const float3 d = linalg::abs(new_rgb_targets[i] - _targetColorsRGB[i]);
 				const float jump = d.x + d.y + d.z;
-				if (jump >= 0.45f)
+				if (jump >= jumpThresh)
 					++bigJumpCount;
 				sumJump += jump;
-				oldLumSum += 0.2126f * _targetColorsRGB[i].x + 0.7152f * _targetColorsRGB[i].y + 0.0722f * _targetColorsRGB[i].z;
-				newLumSum += 0.2126f * new_rgb_targets[i].x + 0.7152f * new_rgb_targets[i].y + 0.0722f * new_rgb_targets[i].z;
+				if (_perceptualSpace)
+				{
+					oldLumSum += _targetColorsRGB[i].x;
+					newLumSum += new_rgb_targets[i].x;
+				}
+				else
+				{
+					oldLumSum += 0.2126f * _targetColorsRGB[i].x + 0.7152f * _targetColorsRGB[i].y + 0.0722f * _targetColorsRGB[i].z;
+					newLumSum += 0.2126f * new_rgb_targets[i].x + 0.7152f * new_rgb_targets[i].y + 0.0722f * new_rgb_targets[i].z;
+				}
 			}
 			const float invN = 1.0f / static_cast<float>(n);
-			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= 0.40f)
+			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= avgJumpThresh)
 			{
 				isSceneCut = true;
 				const bool cutToDark = (oldLumSum * invN > 0.25f) && (newLumSum * invN < 0.06f);
@@ -151,6 +177,7 @@ void InfiniteHybridRgbInterpolator::setTargetColors(std::vector<float3>&& new_rg
 
 	_startAnimationTimeMs = startTimeMs;
 	_targetTime = startTimeMs + _initialDuration;
+	_cachedOutputRGB.reset();
 }
 
 void InfiniteHybridRgbInterpolator::resetState() {
@@ -159,6 +186,8 @@ void InfiniteHybridRgbInterpolator::resetState() {
 	_targetColorsRGB.clear();
 	_currentColorsRGB.clear();
 	_velocitiesRGB.clear();
+	_exactTargetRGB.clear();
+	_cachedOutputRGB.reset();
 }
 
 void InfiniteHybridRgbInterpolator::updateCurrentColors(long long currentTimeMs, float minBrightness) {
@@ -174,6 +203,12 @@ void InfiniteHybridRgbInterpolator::updateCurrentColors(long long currentTimeMs,
 	// Sub-step spring integration at <= 8ms so high Game-Mode stiffness or frame hiccups stay unconditionally stable.
 	const int substeps = std::max(1, static_cast<int>(std::ceil(dt / 8.0f)));
 	const float subDtSec = (dt / static_cast<float>(substeps)) * 0.001f;
+
+	const float minL = (_perceptualSpace && minBrightness > 0.0f)
+		? ColorSpaceMath::srgb_to_oklab(float3{ minBrightness, minBrightness, minBrightness }).x
+		: minBrightness;
+	const float3 minLimits = _perceptualSpace ? float3{ minL, -0.5f, -0.5f } : float3{ minBrightness, minBrightness, minBrightness };
+	const float3 maxLimits = _perceptualSpace ? float3{ 1.0f,  0.5f,  0.5f } : float3{ 1.0f, 1.0f, 1.0f };
 
 	auto computeChannelVec = [&](float3& cur, const float3& tgt, float3& vel) -> bool {
 		constexpr float FINISH_COMPONENT_THRESHOLD = 0.0013732906f / 10.f;
@@ -197,9 +232,9 @@ void InfiniteHybridRgbInterpolator::updateCurrentColors(long long currentTimeMs,
 			cur += vel * subDtSec;
 
 			for (int i = 0; i < 3; i++)
-				if (cur[i] < minBrightness || cur[i] > 1.0f) {
+				if (cur[i] < minLimits[i] || cur[i] > maxLimits[i]) {
 					vel[i] = 0.0f;
-					cur[i] = std::clamp(cur[i], minBrightness, 1.0f);
+					cur[i] = std::clamp(cur[i], minLimits[i], maxLimits[i]);
 				}
 		}
 
@@ -217,17 +252,43 @@ void InfiniteHybridRgbInterpolator::updateCurrentColors(long long currentTimeMs,
 			_isAnimationComplete = false;
 		}
 	}
+	_cachedOutputRGB.reset();
 }
 
 SharedOutputColors InfiniteHybridRgbInterpolator::getCurrentColors(float minBrightness)
 {
-	auto result = std::make_shared<std::vector<linalg::vec<float, 3>>>();
-	result->reserve(_currentColorsRGB.size());
+	if (!_perceptualSpace)
+	{
+		auto result = std::make_shared<std::vector<linalg::vec<float, 3>>>();
+		result->reserve(_currentColorsRGB.size());
 
-	for (const auto& rgb : _currentColorsRGB)
-		result->push_back(linalg::clamp(rgb, minBrightness, 1.f));
+		for (const auto& rgb : _currentColorsRGB)
+			result->push_back(linalg::clamp(rgb, minBrightness, 1.f));
 
-	return result;
+		return result;
+	}
+
+	if (!_cachedOutputRGB.has_value())
+	{
+		if (_isAnimationComplete && _smoothingFactor <= 0.f && _exactTargetRGB.size() == _currentColorsRGB.size())
+		{
+			_cachedOutputRGB = _exactTargetRGB;
+		}
+		else
+		{
+			std::vector<float3> tmp(_currentColorsRGB.size());
+			std::transform(
+				_currentColorsRGB.begin(),
+				_currentColorsRGB.end(),
+				tmp.begin(),
+				[minBrightness](const float3& lab) {
+					return linalg::clamp(ColorSpaceMath::oklab_to_srgb(lab), minBrightness, 1.0f);
+				}
+			);
+			_cachedOutputRGB = std::move(tmp);
+		}
+	}
+	return std::make_shared<std::vector<linalg::vec<float, 3>>>(_cachedOutputRGB.value());
 }
 
 void InfiniteHybridRgbInterpolator::test() {

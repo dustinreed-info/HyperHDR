@@ -71,6 +71,15 @@ namespace
 			array[2].toInt(0)
 		);
 	}
+
+	inline void scalePreserveHue(float3& color, float gain)
+	{
+		color *= gain;
+		const float maxC = linalg::maxelem(color);
+		if (maxC > 1.0f)
+			color /= maxC;
+		color = linalg::max(color, float3{ 0.0f });
+	}
 }
 
 InfiniteProcessing::InfiniteProcessing() :
@@ -162,6 +171,12 @@ void InfiniteProcessing::updateCurrentConfig(const QJsonObject& config)
 	float blackLevel = config["blackLevel"].toDouble(0.0);
 	setBlackLevel(blackLevel);
 
+	float topGain = static_cast<float>(config["topGain"].toDouble(1.0));
+	float bottomGain = static_cast<float>(config["bottomGain"].toDouble(1.0));
+	float leftGain = static_cast<float>(config["leftGain"].toDouble(1.0));
+	float rightGain = static_cast<float>(config["rightGain"].toDouble(1.0));
+	setEdgeGains(topGain, bottomGain, leftGain, rightGain);
+
 	_currentConfig = config;
 }
 
@@ -198,13 +213,17 @@ void InfiniteProcessing::applyyAllProcessingSteps(std::vector<linalg::vec<float,
 		applyFlashGuard(linearRgbColors);
 
 		auto colorCalibration = getColorspaceCalibrationSnapshot();
-		for (auto it = linearRgbColors.begin(); it != linearRgbColors.end(); ++it)
+		const bool applyEdge = (_hasEdgeGains && !_edgeGains.empty());
+		size_t idx = 0;
+		for (auto it = linearRgbColors.begin(); it != linearRgbColors.end(); ++it, ++idx)
 		{
 			auto& color = *it;
 			applyTemperature(color);
 			calibrateColorInColorspace(colorCalibration, color);
 			applyVibrance(color);
 			applyScaleOutput(color);
+			if (applyEdge && idx < _edgeGains.size())
+				scalePreserveHue(color, _edgeGains[idx]);
 			applyBlackLevel(color);
 			color = srgbLinearToNonlinear(color);			
 			applyUserGamma(color);
@@ -736,18 +755,121 @@ void InfiniteProcessing::applySpatialBlur(std::vector<linalg::vec<float, 3>>& li
 
 	const float w = 0.20f * _spatialBlur.value();
 	const float c = 1.0f - 2.0f * w;
+	const bool hasTopology = (_blurLinkPrev.size() >= n && _blurLinkNext.size() >= n);
 
 	_spatialScratch.resize(n);
 
-	auto blurPass = [n, w, c](const std::vector<linalg::vec<float, 3>>& src, std::vector<linalg::vec<float, 3>>& dst) {
-		dst[0] = src[n - 1] * w + src[0] * c + src[1] * w;
-		for (size_t i = 1; i + 1 < n; ++i)
-			dst[i] = src[i - 1] * w + src[i] * c + src[i + 1] * w;
-		dst[n - 1] = src[n - 2] * w + src[n - 1] * c + src[0] * w;
+	auto blurPass = [this, n, w, c, hasTopology](const std::vector<linalg::vec<float, 3>>& src, std::vector<linalg::vec<float, 3>>& dst) {
+		if (!hasTopology)
+		{
+			dst[0] = src[n - 1] * w + src[0] * c + src[1] * w;
+			for (size_t i = 1; i + 1 < n; ++i)
+				dst[i] = src[i - 1] * w + src[i] * c + src[i + 1] * w;
+			dst[n - 1] = src[n - 2] * w + src[n - 1] * c + src[0] * w;
+			return;
+		}
+		for (size_t i = 0; i < n; ++i)
+		{
+			const size_t prev = (i == 0) ? (n - 1) : (i - 1);
+			const size_t next = (i + 1 == n) ? 0 : (i + 1);
+			const float wp = _blurLinkPrev[i] ? w : 0.0f;
+			const float wn = _blurLinkNext[i] ? w : 0.0f;
+			const float wc = 1.0f - wp - wn;
+			dst[i] = src[prev] * wp + src[i] * wc + src[next] * wn;
+		}
 	};
 
 	blurPass(linearRgbColors, _spatialScratch);
 	blurPass(_spatialScratch, linearRgbColors);
+}
+
+void InfiniteProcessing::setEdgeGains(float topGain, float bottomGain, float leftGain, float rightGain)
+{
+	_topGain = std::clamp(topGain, 0.25f, 1.50f);
+	_bottomGain = std::clamp(bottomGain, 0.25f, 1.50f);
+	_leftGain = std::clamp(leftGain, 0.25f, 1.50f);
+	_rightGain = std::clamp(rightGain, 0.25f, 1.50f);
+	_hasEdgeGains = (std::fabs(_topGain - 1.0f) > 1e-3f
+		|| std::fabs(_bottomGain - 1.0f) > 1e-3f
+		|| std::fabs(_leftGain - 1.0f) > 1e-3f
+		|| std::fabs(_rightGain - 1.0f) > 1e-3f);
+	rebuildEdgeGains();
+
+	if (_log.size())
+	{
+		Info(_log, "--- PER-EDGE LINEAR GAIN (ENABLED: {:s}) ---", (_hasEdgeGains ? "true" : "false"));
+		if (_hasEdgeGains)
+		{
+			Info(_log, "TOP: {:0.2f}, BOTTOM: {:0.2f}, LEFT: {:0.2f}, RIGHT: {:0.2f}", _topGain, _bottomGain, _leftGain, _rightGain);
+		}
+	}
+}
+
+void InfiniteProcessing::setLedGeometry(const std::vector<LedString::Led>& leds)
+{
+	const size_t n = leds.size();
+	_ledCenters.resize(n);
+	for (size_t i = 0; i < n; ++i)
+	{
+		const float cx = static_cast<float>((leds[i].minX_frac + leds[i].maxX_frac) * 0.5);
+		const float cy = static_cast<float>((leds[i].minY_frac + leds[i].maxY_frac) * 0.5);
+		_ledCenters[i] = float2{ std::clamp(cx, 0.0f, 1.0f), std::clamp(cy, 0.0f, 1.0f) };
+	}
+
+	_blurLinkPrev.assign(n, 0);
+	_blurLinkNext.assign(n, 0);
+	if (n >= 2)
+	{
+		constexpr float MAX_ADJACENT_DIST2 = 0.18f * 0.18f;
+		for (size_t i = 0; i < n; ++i)
+		{
+			const size_t prev = (i == 0) ? (n - 1) : (i - 1);
+			const size_t next = (i + 1 == n) ? 0 : (i + 1);
+			const float2 dp = _ledCenters[i] - _ledCenters[prev];
+			const float2 dn = _ledCenters[i] - _ledCenters[next];
+			if ((dp.x * dp.x + dp.y * dp.y) <= MAX_ADJACENT_DIST2)
+				_blurLinkPrev[i] = 1;
+			if ((dn.x * dn.x + dn.y * dn.y) <= MAX_ADJACENT_DIST2)
+				_blurLinkNext[i] = 1;
+		}
+	}
+
+	rebuildEdgeGains();
+}
+
+void InfiniteProcessing::rebuildEdgeGains()
+{
+	const size_t n = _ledCenters.size();
+	if (!_hasEdgeGains || n == 0)
+	{
+		_edgeGains.clear();
+		return;
+	}
+
+	auto smoothstep01 = [](float x) -> float {
+		x = std::clamp(x, 0.0f, 1.0f);
+		return x * x * (3.0f - 2.0f * x);
+	};
+
+	_edgeGains.resize(n);
+	for (size_t i = 0; i < n; ++i)
+	{
+		const float cx = _ledCenters[i].x;
+		const float cy = _ledCenters[i].y;
+		const float wTop = smoothstep01(1.0f - cy / 0.25f);
+		const float wBot = smoothstep01(1.0f - (1.0f - cy) / 0.25f);
+		const float wLeft = smoothstep01(1.0f - cx / 0.25f);
+		const float wRight = smoothstep01(1.0f - (1.0f - cx) / 0.25f);
+		const float wSum = wTop + wBot + wLeft + wRight;
+		if (wSum > 1e-5f)
+		{
+			_edgeGains[i] = (wTop * _topGain + wBot * _bottomGain + wLeft * _leftGain + wRight * _rightGain) / wSum;
+		}
+		else
+		{
+			_edgeGains[i] = 1.0f;
+		}
+	}
 }
 
 void InfiniteProcessing::setFlashGuard(float strength)
@@ -849,7 +971,19 @@ void InfiniteProcessing::applyVibrance(linalg::vec<float, 3>& color) const
 	const float gain = 1.0f + _vibrance.value() * invSat * invSat;
 	const float y = 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
 	const float3 luma{ y, y, y };
-	color = linalg::clamp(luma + (color - luma) * gain, 0.0f, 1.0f);
+	const float3 delta = color - luma;
+	// Hue- and luma-preserving chroma-safe gamut roll-off: cap gain along the constant-luma ray so
+	// bright HDR highlights never hard-clip individual channels and skew hue (e.g., orange -> yellow).
+	float maxGain = gain;
+	for (int c = 0; c < 3; ++c)
+	{
+		if (delta[c] > 1e-6f)
+			maxGain = std::min(maxGain, (1.0f - y) / delta[c]);
+		else if (delta[c] < -1e-6f)
+			maxGain = std::min(maxGain, y / (-delta[c]));
+	}
+	const float effectiveGain = std::max(1.0f, maxGain);
+	color = linalg::clamp(luma + delta * effectiveGain, 0.0f, 1.0f);
 }
 
 void InfiniteProcessing::setBlackLevel(float blackLevel)

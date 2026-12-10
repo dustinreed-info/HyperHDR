@@ -129,6 +129,7 @@ private slots:
 
 private:
 	void updateResult(std::vector<linalg::aliases::float3>&& _ledBuffer);
+	void syncCurrentLedColors();
 
 	const quint8	_instIndex;
 	QTime			_bootEffect;
@@ -150,6 +151,8 @@ private:
 	QSize				_ledGridSize;
 
 	QVector<ColorRgb>	_currentLedColors;
+	std::vector<linalg::aliases::float3> _lastLinearLedColors;
+	bool					_currentLedColorsDirty = false;
 	QString					_name;
 
 	bool					_disableOnStartup;

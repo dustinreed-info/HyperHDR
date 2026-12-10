@@ -78,6 +78,11 @@ void CoreInfiniteEngine::setProcessingEnabled(bool enabled)
 	_processing->setProcessingEnabled(enabled);
 }
 
+void CoreInfiniteEngine::setLedGeometry(const std::vector<LedString::Led>& leds)
+{
+	_processing->setLedGeometry(leds);
+}
+
 void CoreInfiniteEngine::updateCurrentProcessingConfig(const QJsonObject& config)
 {
 	_processing->updateCurrentConfig(config);

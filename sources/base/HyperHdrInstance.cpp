@@ -142,8 +142,11 @@ void HyperHdrInstance::start()
 	connect(_muxer.get(), &Muxer::SignalVisiblePriorityChanged, this, &HyperHdrInstance::SignalVisiblePriorityChanged);
 	connect(_muxer.get(), &Muxer::SignalVisibleComponentChanged, this, &HyperHdrInstance::SignalVisibleComponentChanged);
 	_infinite = std::make_unique<CoreInfiniteEngine>(this);
+	_infinite->setLedGeometry(_ledString.leds());
 	_ledGridSize = LedString::getLedLayoutGridSize(getSetting(settings::type::LEDS).array());
 	_currentLedColors = QVector<ColorRgb>(_ledString.leds().size(), ColorRgb::BLACK);
+	_lastLinearLedColors.clear();
+	_currentLedColorsDirty = false;
 	
 
 	connect(_instanceConfig.get(), &InstanceConfig::SignalInstanceSettingsChanged, this, &HyperHdrInstance::SignalInstanceSettingsChanged);
@@ -220,10 +223,13 @@ void HyperHdrInstance::handleSettingsUpdate(settings::type type, const QJsonDocu
 		// ledstring, img processor, muxer, ledGridSize (effect-engine image based effects), _ledBuffer and ByteOrder of ledstring
 		_ledString = LedString::createLedString(leds, LedString::createColorOrder(getSetting(settings::type::DEVICE).object()));
 		_imageProcessor->setLedString(_ledString);
+		_infinite->setLedGeometry(_ledString.leds());
 		_ledGridSize = LedString::getLedLayoutGridSize(leds);
 
 		QVector<ColorRgb> color(_ledString.leds().size(), ColorRgb{ 0,0,0 });
 		_currentLedColors = color;
+		_lastLinearLedColors.clear();
+		_currentLedColorsDirty = false;
 
 		// handle hwLedCount update
 		_hwLedCount = qMax(getSetting(settings::type::DEVICE).object()["hardwareLedCount"].toInt(1), getLedCount());
@@ -355,6 +361,7 @@ void HyperHdrInstance::setSmoothing(int time)
 
 QJsonObject HyperHdrInstance::getAverageColor()
 {
+	syncCurrentLedColors();
 	QJsonObject ret;
 
 	long red = 0, green = 0, blue = 0, count = 0;
@@ -459,7 +466,10 @@ bool HyperHdrInstance::setInputLeds(int priority, const QVector<ColorRgb>& ledCo
 		if (priority == _muxer->getCurrentPriority())
 		{
 			if (_currentLedColors.size() == ledColors.size())
+			{
 				_currentLedColors = ledColors;
+				_currentLedColorsDirty = false;
+			}
 			else
 				Warning(_log, "Discrepancy between the number of colors in the input ({:d}) and the current ones ({:d})",
 					ledColors.size(), _currentLedColors.size());
@@ -693,21 +703,46 @@ void HyperHdrInstance::update()
 		return;
 
 	const Muxer::InputInfo& priorityInfo = _muxer->getInputInfo(_muxer->getCurrentPriority());
+	std::vector<linalg::aliases::float3> linear255Color;
 	if (priorityInfo.componentId == hyperhdr::Components::COMP_COLOR)
 	{
 		std::fill(_currentLedColors.begin(), _currentLedColors.end(), priorityInfo.staticColor);
+		_currentLedColorsDirty = false;
+		linear255Color.reserve(_currentLedColors.size());
+		for (const ColorRgb& c : _currentLedColors)
+		{
+			linear255Color.push_back(InfiniteProcessing::srgbNonlinearToLinear(linalg::vec<uint8_t, 3>{ c.red, c.green, c.blue }) / 65535.0f);
+		}
 	}
-
-	std::vector<linalg::aliases::float3> linear255Color;
-	linear255Color.reserve(_currentLedColors.size());
-	for (const ColorRgb& c : _currentLedColors)
+	else if (_currentLedColorsDirty && !_lastLinearLedColors.empty())
 	{
-		linear255Color.push_back(InfiniteProcessing::srgbNonlinearToLinear(linalg::vec<uint8_t, 3>{ c.red, c.green, c.blue }) / 65535.0f);
+		linear255Color = _lastLinearLedColors;
+	}
+	else
+	{
+		linear255Color.reserve(_currentLedColors.size());
+		for (const ColorRgb& c : _currentLedColors)
+		{
+			linear255Color.push_back(InfiniteProcessing::srgbNonlinearToLinear(linalg::vec<uint8_t, 3>{ c.red, c.green, c.blue }) / 65535.0f);
+		}
 	}
 
 	_infinite->setCurrentSmoothingConfigParams(priorityInfo.smooth_cfg);
 
 	updateResult(std::move(linear255Color));
+}
+
+void HyperHdrInstance::syncCurrentLedColors()
+{
+	if (!_currentLedColorsDirty)
+		return;
+	_currentLedColors.resize(static_cast<qsizetype>(_lastLinearLedColors.size()));
+	for (size_t i = 0; i < _lastLinearLedColors.size(); ++i)
+	{
+		const auto temp = ColorSpaceMath::round_to_0_255<linalg::aliases::byte3>(InfiniteProcessing::srgbLinearToNonlinear(_lastLinearLedColors[i]) * 255.0f);
+		_currentLedColors[static_cast<qsizetype>(i)] = ColorRgb(temp.x, temp.y, temp.z);
+	}
+	_currentLedColorsDirty = false;
 }
 
 void HyperHdrInstance::updateResult(std::vector<linalg::aliases::float3>&& _ledBuffer)
@@ -741,17 +776,12 @@ void HyperHdrInstance::updateResult(std::vector<linalg::aliases::float3>&& _ledB
 		_ledBuffer.resize(_hwLedCount, {0.0f, 0.0f, 0.0f});
 	}
 
-	QVector<ColorRgb> nonLinear255Color;
-	nonLinear255Color.reserve(_ledBuffer.size());
-	for (const linalg::aliases::float3& c : _ledBuffer)
-	{
-		auto temp = ColorSpaceMath::round_to_0_255<linalg::aliases::byte3>(InfiniteProcessing::srgbLinearToNonlinear(c) * 255.0f);
-		nonLinear255Color.push_back(ColorRgb(temp.x, temp.y, temp.z));
-	}
-	_currentLedColors = std::move(nonLinear255Color);
+	_lastLinearLedColors.assign(_ledBuffer.begin(), _ledBuffer.end());
+	_currentLedColorsDirty = true;
 
 	if (isSignalConnected(QMetaMethod::fromSignal(&HyperHdrInstance::SignalRawColorsChanged)))
 	{
+		syncCurrentLedColors();
 		emit SignalRawColorsChanged(_currentLedColors);
 	}
 

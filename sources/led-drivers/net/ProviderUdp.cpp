@@ -132,6 +132,8 @@ int ProviderUdp::open()
 				Warning(_log, "{:s}", (warntext));
 			}
 		}
+		// Mark outgoing realtime LED datagrams with DSCP CS5 / WMM Video priority (best-effort) to reduce Wi-Fi queuing jitter.
+		_udpSocket->setSocketOption(QAbstractSocket::TypeOfServiceOption, 0xA0);
 		// Everything is OK, device is ready
 		_isDeviceReady = true;
 		retval = 0;

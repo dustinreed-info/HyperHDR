@@ -430,6 +430,54 @@
 						"maximum": 0.15,
 						"default" : 0.0,
 						"propertyOrder" : 37
+					},
+					"topGain" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Top edge brightness balance",
+						"required" : false,
+						"minimum" : 0.25,
+						"maximum": 1.50,
+						"default" : 1.0,
+						"propertyOrder" : 39
+					},
+					"bottomGain" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Bottom edge brightness balance",
+						"required" : false,
+						"minimum" : 0.25,
+						"maximum": 1.50,
+						"default" : 1.0,
+						"propertyOrder" : 41
+					},
+					"leftGain" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Left edge brightness balance",
+						"required" : false,
+						"minimum" : 0.25,
+						"maximum": 1.50,
+						"default" : 1.0,
+						"propertyOrder" : 43
+					},
+					"rightGain" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.05,
+						"title" : "Right edge brightness balance",
+						"required" : false,
+						"minimum" : 0.25,
+						"maximum": 1.50,
+						"default" : 1.0,
+						"propertyOrder" : 45
 					}
 				},
 				"additionalProperties" : false

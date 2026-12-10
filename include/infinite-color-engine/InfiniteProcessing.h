@@ -119,6 +119,9 @@ public:
 	void setBlackLevel(float blackLevel);
 	void applyBlackLevel(linalg::vec<float, 3>& color) const;
 
+	void setEdgeGains(float topGain, float bottomGain, float leftGain, float rightGain);
+	void setLedGeometry(const std::vector<LedString::Led>& leds);
+
 	std::optional<float> getMinimalBacklight();
 	void setMinimalBacklight(float minimalLevel, bool coloreBacklight);
 	void applyMinimalBacklight(linalg::vec<float, 3>& color) const;
@@ -194,6 +197,17 @@ private:
 
 	std::optional<float> _spatialBlur;
 	std::vector<linalg::vec<float, 3>> _spatialScratch;
+	std::vector<linalg::vec<float, 2>> _ledCenters;
+	std::vector<uint8_t> _blurLinkPrev;
+	std::vector<uint8_t> _blurLinkNext;
+
+	float _topGain = 1.0f;
+	float _bottomGain = 1.0f;
+	float _leftGain = 1.0f;
+	float _rightGain = 1.0f;
+	bool _hasEdgeGains = false;
+	std::vector<float> _edgeGains;
+	void rebuildEdgeGains();
 
 	std::optional<float> _flashGuard;
 	float _adaptedLum = 0.0f;

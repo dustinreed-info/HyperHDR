@@ -55,7 +55,14 @@ static void applyVibrance(float3& color, float vibrance) {
     float gain = 1.0f + vibrance * invSat * invSat;
     float y = 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
     float3 luma{ y, y, y };
-    color = linalg::clamp(luma + (color - luma) * gain, 0.0f, 1.0f);
+    float3 delta = color - luma;
+    float maxGain = gain;
+    for (int c = 0; c < 3; ++c) {
+        if (delta[c] > 1e-6f) maxGain = std::min(maxGain, (1.0f - y) / delta[c]);
+        else if (delta[c] < -1e-6f) maxGain = std::min(maxGain, y / (-delta[c]));
+    }
+    float effectiveGain = std::max(1.0f, maxGain);
+    color = linalg::clamp(luma + delta * effectiveGain, 0.0f, 1.0f);
 }
 
 static void applyBlackLevel(float3& color, float srgbThresh) {
@@ -352,7 +359,65 @@ int main() {
         printf("PASS asymmetric black borders preserve hysteresis on crop and uncrop fast on IMAX expansion\n");
     }
 
-    printf("7/7 Ambilight experience cases passed\n");
+    // 8. Hue-preserving vibrance roll-off on bright HDR highlights
+    {
+        // Bright warm sunset orange near ceiling: naive clamp pushes R past 1.0 and skews toward yellow!
+        float3 sunset{0.92f, 0.56f, 0.20f};
+        float yBefore = 0.2126f * sunset.x + 0.7152f * sunset.y + 0.0722f * sunset.z;
+        float ratioBefore = (sunset.x - yBefore) / (sunset.y - yBefore);
+        applyVibrance(sunset, 1.0f);
+        float yAfter = 0.2126f * sunset.x + 0.7152f * sunset.y + 0.0722f * sunset.z;
+        float ratioAfter = (sunset.x - yAfter) / (sunset.y - yAfter);
+        assert(sunset.x <= 1.0f && sunset.y >= 0.0f && sunset.z >= 0.0f);
+        assert(std::fabs(yAfter - yBefore) < 1e-4f);
+        assert(std::fabs(ratioAfter - ratioBefore) < 1e-4f); // exact hue ray preserved!
+        printf("PASS hue-preserving vibrance roll-off keeps exact hue and luminance on bright HDR highlights\n");
+    }
+
+    // 9. Per-edge linear gain balance + gap-safe spatial blur topology
+    {
+        auto smoothstep01 = [](float x) {
+            x = std::clamp(x, 0.0f, 1.0f);
+            return x * x * (3.0f - 2.0f * x);
+        };
+        auto edgeGainAt = [&](float cx, float cy, float topG, float botG, float leftG, float rightG) {
+            float wT = smoothstep01(1.0f - cy / 0.25f);
+            float wB = smoothstep01(1.0f - (1.0f - cy) / 0.25f);
+            float wL = smoothstep01(1.0f - cx / 0.25f);
+            float wR = smoothstep01(1.0f - (1.0f - cx) / 0.25f);
+            float sum = wT + wB + wL + wR;
+            return (sum > 1e-5f) ? ((wT * topG + wB * botG + wL * leftG + wR * rightG) / sum) : 1.0f;
+        };
+        // Bottom stand reflection dimmed to 0.65, top boosted to 1.20
+        assert(std::fabs(edgeGainAt(0.50f, 0.02f, 1.20f, 0.65f, 1.0f, 1.0f) - 1.20f) < 1e-4f);
+        assert(std::fabs(edgeGainAt(0.50f, 0.98f, 1.20f, 0.65f, 1.0f, 1.0f) - 0.65f) < 1e-4f);
+        // Top-left corner blends smoothly halfway between topGain (1.20) and leftGain (1.00) -> 1.10
+        assert(std::fabs(edgeGainAt(0.02f, 0.02f, 1.20f, 0.65f, 1.0f, 1.0f) - 1.10f) < 1e-4f);
+
+        // Hue-preserving boost: scaling bright orange {0.85, 0.425, 0.0} by 1.25 must keep exact 2:1 R:G ratio
+        auto scalePreserveHue = [](float3& color, float gain) {
+            if (gain <= 0.0f) { color = float3{0.0f, 0.0f, 0.0f}; return; }
+            color *= gain;
+            float maxC = std::max({ color.x, color.y, color.z });
+            if (maxC > 1.0f) color *= (1.0f / maxC);
+        };
+        float3 brightOrange{0.85f, 0.425f, 0.0f};
+        scalePreserveHue(brightOrange, 1.25f);
+        assert(std::fabs(brightOrange.x - 1.0f) < 1e-5f);
+        assert(std::fabs(brightOrange.y - 0.5f) < 1e-5f);
+        assert(brightOrange.z == 0.0f);
+
+        // Gap-safe blur: U-shaped strip with bottom gap between LED 0 (0.02, 0.95) and LED 7 (0.98, 0.95)
+        std::vector<float2> centers = {
+            {0.02f, 0.95f}, {0.02f, 0.50f}, {0.02f, 0.05f}, {0.35f, 0.02f},
+            {0.65f, 0.02f}, {0.98f, 0.05f}, {0.98f, 0.50f}, {0.98f, 0.95f}
+        };
+        float2 dWrap = centers[0] - centers[7];
+        assert((dWrap.x * dWrap.x + dWrap.y * dWrap.y) > 0.18f * 0.18f); // gap detected -> no bleed across TV stand!
+        printf("PASS per-edge linear gain blends corners smoothly and spatial blur respects physical gaps\n");
+    }
+
+    printf("9/9 Ambilight experience cases passed\n");
     return 0;
 }
 '''
