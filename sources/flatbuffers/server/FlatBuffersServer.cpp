@@ -442,7 +442,9 @@ void FlatBuffersServer::handlerImageReceived(int priority, FlatBuffersParser::Fl
 		}
 		else
 		{
-			Image<ColorRgb> image(flatImage->width, flatImage->height);
+			const int outW = _quarterOfFrameMode ? (flatImage->width >> 1) : flatImage->width;
+			const int outH = _quarterOfFrameMode ? (flatImage->height >> 1) : flatImage->height;
+			Image<ColorRgb> image(outW, outH);
 
 			FrameDecoder::dispatchProcessImageVector[_quarterOfFrameMode][_hdrToneMappingEnabled][false](
 				0, 0, 0, 0,

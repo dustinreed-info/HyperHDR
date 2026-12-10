@@ -128,7 +128,26 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 			|| candidate.effectiveLeft() < _currentBorder.effectiveLeft()
 			|| candidate.effectiveRight() < _currentBorder.effectiveRight();
 	};
-	const unsigned fastUncropCnt = std::min<unsigned>(_borderSwitchCnt, 4U);
+	// Use 4-frame instant uncrop for symmetric aspect expansions (e.g. IMAX top+bottom or 4:3->16:9 left+right)
+	// or unopposed asymmetric bars; require 15 frames if only one side shrinks against a locked opposite bar (>8px)
+	// so movie subtitles or volume OSDs in a letterbox bar never cause false uncrop flicker.
+	const auto requiredUncropCnt = [&](const BlackBorder& candidate) -> unsigned {
+		constexpr int LOCKED_OPPOSITE_BAR = 8;
+		const unsigned fastCnt = std::min<unsigned>(_borderSwitchCnt, 4U);
+		const unsigned singleEdgeCnt = std::min<unsigned>(_borderSwitchCnt, 15U);
+		const bool topShrank = candidate.effectiveTop() < _currentBorder.effectiveTop();
+		const bool botShrank = candidate.effectiveBottom() < _currentBorder.effectiveBottom();
+		const bool leftShrank = candidate.effectiveLeft() < _currentBorder.effectiveLeft();
+		const bool rightShrank = candidate.effectiveRight() < _currentBorder.effectiveRight();
+		if ((topShrank && botShrank) || (leftShrank && rightShrank))
+			return fastCnt;
+		if ((topShrank && _currentBorder.effectiveBottom() <= LOCKED_OPPOSITE_BAR)
+			|| (botShrank && _currentBorder.effectiveTop() <= LOCKED_OPPOSITE_BAR)
+			|| (leftShrank && _currentBorder.effectiveRight() <= LOCKED_OPPOSITE_BAR)
+			|| (rightShrank && _currentBorder.effectiveLeft() <= LOCKED_OPPOSITE_BAR))
+			return fastCnt;
+		return singleEdgeCnt;
+	};
 
 		// set the consistency counter
 	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown
@@ -178,7 +197,7 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 			_previousDetectedBorder.verticalSize = std::min(_previousDetectedBorder.leftSize, _previousDetectedBorder.rightSize);
 			++_consistentCnt;
 			_inconsistentCnt = 0;
-			const unsigned neededCnt = isUncropping(_previousDetectedBorder) ? fastUncropCnt : _borderSwitchCnt;
+			const unsigned neededCnt = isUncropping(_previousDetectedBorder) ? requiredUncropCnt(_previousDetectedBorder) : _borderSwitchCnt;
 			if (_consistentCnt >= neededCnt)
 			{
 				_currentBorder = _previousDetectedBorder;
@@ -251,7 +270,7 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	else
 	{
 		// Expand active video quickly on bright-edge uncrop; keep full hysteresis when shrinking into black.
-		const unsigned neededCnt = isUncropping(_previousDetectedBorder) ? fastUncropCnt : _borderSwitchCnt;
+		const unsigned neededCnt = isUncropping(_previousDetectedBorder) ? requiredUncropCnt(_previousDetectedBorder) : _borderSwitchCnt;
 		if (_currentBorder.unknown || _consistentCnt >= neededCnt)
 		{
 			_currentBorder = _previousDetectedBorder;

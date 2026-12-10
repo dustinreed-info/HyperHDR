@@ -248,21 +248,28 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 		return unknownBorder;
 
 	constexpr unsigned TOP_COLUMNS = 9; // 10%, 20% ... 90%
-	std::array<unsigned, TOP_COLUMNS> top{};
+	std::array<unsigned, TOP_COLUMNS> cols{};
 	for (unsigned i = 0; i < TOP_COLUMNS; ++i)
-		top[i] = uint64_t(image.width() - 1) * ((i + 1) * 10) / 100;
-	const unsigned bottomLeft = top[0], bottomRight = top[TOP_COLUMNS - 1];
+		cols[i] = uint64_t(image.width() - 1) * ((i + 1) * 10) / 100;
 
 	const unsigned lastRow = image.height() - 1;
 	int firstNonBlackY = -1;
 	for (unsigned y = 0; y < image.height() / 3; ++y)
 	{
-		bool found = !isBlack(image(bottomLeft, lastRow - y)) || !isBlack(image(bottomRight, lastRow - y));
-		for (unsigned x : top)
+		bool found = false;
+		for (unsigned i = 0; i < TOP_COLUMNS; ++i)
 		{
-			if (found) break;
-			if (!isBlack(image(x, y)))
+			const uint16_t bit = static_cast<uint16_t>(1u << i);
+			if ((_subtitleBottomScanlines & bit) && !isBlack(image(cols[i], lastRow - y)))
+			{
 				found = true;
+				break;
+			}
+			if ((_subtitleTopScanlines & bit) && !isBlack(image(cols[i], y)))
+			{
+				found = true;
+				break;
+			}
 		}
 		if (found)
 		{

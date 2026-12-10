@@ -431,6 +431,18 @@
 						"default" : 0.0,
 						"propertyOrder" : 37
 					},
+					"noiseDeadband" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.002,
+						"title" : "OKLab temporal film-grain deadband",
+						"required" : false,
+						"minimum" : 0,
+						"maximum": 0.05,
+						"default" : 0.008,
+						"propertyOrder" : 38
+					},
 					"topGain" :
 					{
 						"type" : "number",

@@ -390,8 +390,17 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 	};
 
 	std::array<uint16_t, 256> histogram{};
+	size_t dark = 0, darkText = 0;
 	for (const uint32_t offset : colors)
-		histogram[luma(imgData[offset], imgData[offset + 1], imgData[offset + 2])]++;
+	{
+		const unsigned r = imgData[offset], g = imgData[offset + 1], b = imgData[offset + 2];
+		const unsigned y = luma(r, g, b);
+		histogram[y]++;
+		if (y < 26)
+			dark++;
+		else if (weaklyColoured(r, g, b))
+			darkText++;
+	}
 	const size_t n = colors.size();
 	unsigned median = 0;
 	for (size_t seen = 0; median < 256; ++median)
@@ -411,17 +420,25 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 			(offset >= rowBytes && isTextAt(offset - rowBytes)) || (offset + rowBytes < imageBytes && isTextAt(offset + rowBytes));
 	};
 
-	size_t dark = 0, darkText = 0, brightCount = 0;
-	for (const uint32_t offset : colors)
-	{
-		const unsigned r = imgData[offset], g = imgData[offset + 1], b = imgData[offset + 2];
-		if (luma(r, g, b) < 26) dark++;
-		else if (isDarkText(r, g, b)) darkText++;
-		if (isBrightText(r, g, b)) brightCount++;
-	}
-
 	const bool mostlyDark = dark * 10 >= n * 3;
 	const bool contrast = center && median <= 150;
+	size_t brightCount = 0;
+	if (contrast)
+	{
+		// Skip the second pixel pass entirely when the luma histogram proves zero bright-text candidates exist.
+		size_t brightCandidates = 0;
+		for (unsigned y = brightText; y < 256; ++y)
+			brightCandidates += histogram[y];
+		if (brightCandidates > 0)
+		{
+			for (const uint32_t offset : colors)
+			{
+				const unsigned r = imgData[offset], g = imgData[offset + 1], b = imgData[offset + 2];
+				if (isBrightText(r, g, b))
+					brightCount++;
+			}
+		}
+	}
 	if (darkText > 0 && mostlyDark && (dark + darkText) * 10 >= n * 9)
 		{ hold = HOLD_FRAMES; mode = DARK_TEXT; }
 	else if (contrast && brightCount > 0 && brightCount * 10 <= n * 4)
@@ -443,18 +460,19 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 		if (mode == DARK_TEXT ? isDarkText(r, g, b) : (isBrightText(r, g, b) || isTextEdge(offset, r, g, b)))
 			continue;
 		const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
-		uint_fast64_t w = weighted ? static_cast<uint_fast64_t>(weights[k]) : 1U;
+		uint32_t w = weighted ? static_cast<uint32_t>(weights[k]) : 1U;
 		if (_chromaScale > 0)
 		{
 			const unsigned hi = std::max({ r, g, b });
 			const unsigned lo = std::min({ r, g, b });
-			w *= (256U + static_cast<uint_fast64_t>(_chromaScale) * (hi - lo));
+			w *= (256U + _chromaScale * (hi - lo));
 		}
 		if (w != 1U)
 		{
-			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * w;
-			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * w;
-			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * w;
+			// lin <= 65535 and w <= 16*(256+12*255) = 53056, so 32-bit product <= 3.48e9 < UINT32_MAX (fast ARMv7 MUL).
+			sumLinear.x += static_cast<uint32_t>(lin.x) * w;
+			sumLinear.y += static_cast<uint32_t>(lin.y) * w;
+			sumLinear.z += static_cast<uint32_t>(lin.z) * w;
 			keptWeight += w;
 		}
 		else
@@ -494,12 +512,13 @@ float3 ImageColorAveraging::calcMulticolorForLeds(const Image<ColorRgb>& image, 
 			const unsigned b = imgData[colorOffset + 2];
 			const unsigned hi = std::max({ r, g, b });
 			const unsigned lo = std::min({ r, g, b });
-			const uint_fast64_t baseW = wPtr ? static_cast<uint_fast64_t>(wPtr[k]) : 1U;
-			const uint_fast64_t wEff = baseW * (256U + static_cast<uint_fast64_t>(_chromaScale) * (hi - lo));
+			const uint32_t baseW = wPtr ? static_cast<uint32_t>(wPtr[k]) : 1U;
+			const uint32_t wEff = baseW * (256U + _chromaScale * (hi - lo));
 			const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
-			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * wEff;
-			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * wEff;
-			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * wEff;
+			// lin <= 65535 and wEff <= 53056 -> 32x32 product fits in uint32_t, avoiding 64-bit __aeabi_lmul on ARMv7.
+			sumLinear.x += static_cast<uint32_t>(lin.x) * wEff;
+			sumLinear.y += static_cast<uint32_t>(lin.y) * wEff;
+			sumLinear.z += static_cast<uint32_t>(lin.z) * wEff;
 			totalWeight += wEff;
 		}
 		return (static_cast<float3>(sumLinear) / static_cast<float>(totalWeight)) / 65535.0f;
@@ -513,11 +532,11 @@ float3 ImageColorAveraging::calcMulticolorForLeds(const Image<ColorRgb>& image, 
 		for (size_t k = 0; k < n; ++k)
 		{
 			const uint32_t colorOffset = cPtr[k];
-			const uint_fast64_t w = wPtr[k];
+			const uint32_t w = wPtr[k];
 			const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(imgData[colorOffset], imgData[colorOffset + 1], imgData[colorOffset + 2]));
-			sumLinear.x += static_cast<uint_fast64_t>(lin.x) * w;
-			sumLinear.y += static_cast<uint_fast64_t>(lin.y) * w;
-			sumLinear.z += static_cast<uint_fast64_t>(lin.z) * w;
+			sumLinear.x += static_cast<uint32_t>(lin.x) * w;
+			sumLinear.y += static_cast<uint32_t>(lin.y) * w;
+			sumLinear.z += static_cast<uint32_t>(lin.z) * w;
 		}
 		return (static_cast<float3>(sumLinear) / static_cast<float>(weightSum)) / 65535.0f;
 	}

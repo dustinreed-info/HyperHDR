@@ -171,6 +171,9 @@ void InfiniteProcessing::updateCurrentConfig(const QJsonObject& config)
 	float blackLevel = config["blackLevel"].toDouble(0.0);
 	setBlackLevel(blackLevel);
 
+	float noiseDeadband = static_cast<float>(config["noiseDeadband"].toDouble(0.008));
+	setNoiseDeadband(noiseDeadband);
+
 	float topGain = static_cast<float>(config["topGain"].toDouble(1.0));
 	float bottomGain = static_cast<float>(config["bottomGain"].toDouble(1.0));
 	float leftGain = static_cast<float>(config["leftGain"].toDouble(1.0));
@@ -211,6 +214,7 @@ void InfiniteProcessing::applyyAllProcessingSteps(std::vector<linalg::vec<float,
 	{
 		applySpatialBlur(linearRgbColors);
 		applyFlashGuard(linearRgbColors);
+		applyNoiseDeadband(linearRgbColors);
 
 		auto colorCalibration = getColorspaceCalibrationSnapshot();
 		const bool applyEdge = (_hasEdgeGains && !_edgeGains.empty());
@@ -1025,6 +1029,70 @@ void InfiniteProcessing::applyBlackLevel(linalg::vec<float, 3>& color) const
 		const float u = (level - lo) / (hi - lo);
 		const float smooth = u * u * (3.0f - 2.0f * u);
 		color *= smooth;
+	}
+}
+
+void InfiniteProcessing::setNoiseDeadband(float deadband)
+{
+	const float clamped = std::clamp(deadband, 0.0f, 0.05f);
+	if (clamped <= 0.0005f)
+	{
+		_noiseDeadband.reset();
+		_noisePrevLinear.clear();
+		_noisePrevOklab.clear();
+	}
+	else
+	{
+		_noiseDeadband = clamped;
+	}
+
+	if (_log.size())
+	{
+		Info(_log, "--- OKLAB NOISE DEADBAND (ENABLED: {:s}) ---", ((_noiseDeadband.has_value()) ? "true" : "false"));
+		if (_noiseDeadband.has_value())
+		{
+			Info(_log, "THRESHOLD (OKLab): {:0.4f}", _noiseDeadband.value());
+		}
+	}
+}
+
+void InfiniteProcessing::applyNoiseDeadband(std::vector<linalg::vec<float, 3>>& linearRgbColors)
+{
+	if (!_noiseDeadband.has_value() || linearRgbColors.empty())
+		return;
+
+	const size_t n = linearRgbColors.size();
+	if (_noisePrevLinear.size() != n)
+	{
+		_noisePrevLinear = linearRgbColors;
+		_noisePrevOklab.resize(n);
+		for (size_t i = 0; i < n; ++i)
+			_noisePrevOklab[i] = ColorSpaceMath::linear_rgb_to_oklab(linearRgbColors[i]);
+		return;
+	}
+
+	const float span = 2.0f * _noiseDeadband.value();
+	const float invSpan = 1.0f / span;
+	for (size_t i = 0; i < n; ++i)
+	{
+		const float3 inLin = linearRgbColors[i];
+		const float3 inLab = ColorSpaceMath::linear_rgb_to_oklab(inLin);
+		const float dist = linalg::length(inLab - _noisePrevOklab[i]);
+		if (dist >= span)
+		{
+			_noisePrevLinear[i] = inLin;
+			_noisePrevOklab[i] = inLab;
+		}
+		else
+		{
+			const float t = dist * invSpan;
+			const float alpha = t * t * (3.0f - 2.0f * t);
+			const float3 outLin = linalg::lerp(_noisePrevLinear[i], inLin, alpha);
+			const float3 outLab = linalg::lerp(_noisePrevOklab[i], inLab, alpha);
+			_noisePrevLinear[i] = outLin;
+			_noisePrevOklab[i] = outLab;
+			linearRgbColors[i] = outLin;
+		}
 	}
 }
 

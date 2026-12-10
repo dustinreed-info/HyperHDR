@@ -119,6 +119,9 @@ public:
 	void setBlackLevel(float blackLevel);
 	void applyBlackLevel(linalg::vec<float, 3>& color) const;
 
+	void setNoiseDeadband(float deadband);
+	void applyNoiseDeadband(std::vector<linalg::vec<float, 3>>& linearRgbColors);
+
 	void setEdgeGains(float topGain, float bottomGain, float leftGain, float rightGain);
 	void setLedGeometry(const std::vector<LedString::Led>& leds);
 
@@ -215,6 +218,9 @@ private:
 
 	std::optional<float> _vibrance;
 	std::optional<float> _blackLevelLinear;
+	std::optional<float> _noiseDeadband;
+	std::vector<linalg::vec<float, 3>> _noisePrevLinear;
+	std::vector<linalg::vec<float, 3>> _noisePrevOklab;
 
 	std::optional<float> _minimalBacklight;
 	std::optional<bool>	_coloredBacklight;

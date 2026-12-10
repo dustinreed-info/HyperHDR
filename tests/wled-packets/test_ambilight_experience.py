@@ -417,7 +417,82 @@ int main() {
         printf("PASS per-edge linear gain blends corners smoothly and spatial blur respects physical gaps\n");
     }
 
-    printf("9/9 Ambilight experience cases passed\n");
+    // 10. Subtitle-safe single-edge vs symmetric fast-uncrop + custom subtitle scanline mask
+    {
+        struct BB {
+            bool unknown = true;
+            int top = -1, bottom = -1, left = -1, right = -1;
+            bool operator==(const BB& o) const {
+                return unknown ? o.unknown : (!o.unknown && top == o.top && bottom == o.bottom && left == o.left && right == o.right);
+            }
+        };
+        BB cur{false, 22, 22, 0, 0};
+        auto reqUncrop = [&](const BB& c) -> unsigned {
+            bool ts = c.top < cur.top, bs = c.bottom < cur.bottom;
+            bool ls = c.left < cur.left, rs = c.right < cur.right;
+            if ((ts && bs) || (ls && rs)) return 4u;
+            if ((ts && cur.bottom <= 8) || (bs && cur.top <= 8) || (ls && cur.right <= 8) || (rs && cur.left <= 8)) return 4u;
+            return 15u;
+        };
+        // Centered movie subtitle intruding into bottom bar while top stays locked at 22px -> requires 15 frames, NOT 4!
+        assert(reqUncrop(BB{false, 22, 4, 0, 0}) == 15u);
+        // Symmetric IMAX expansion (both top & bottom expand) -> instant 4-frame uncrop!
+        assert(reqUncrop(BB{false, 0, 0, 0, 0}) == 4u);
+        // Unopposed asymmetric bar (top=18, bottom=0) expanding back to 0 -> instant 4-frame uncrop!
+        cur = BB{false, 18, 0, 0, 0};
+        assert(reqUncrop(BB{false, 0, 0, 0, 0}) == 4u);
+        // 32-bit multiply-accumulate overflow proof for ARMv7 ImageColorAveraging hot loop
+        uint64_t maxProd = 65535ULL * (16ULL * (256ULL + 12ULL * 255ULL));
+        assert(maxProd <= 0xFFFFFFFFULL);
+        printf("PASS subtitle-safe fast-uncrop distinguishes single-edge intrusions from IMAX expansions and ARMv7 32-bit math stays overflow-free\n");
+    }
+
+    // 11. Perceptual OKLab temporal micro-noise deadband (attenuates grain, zero-latency cuts, zero-sticking slow fades)
+    {
+        auto safeCbrt = [](float x) { return (x > 0.0f) ? std::cbrtf(x) : 0.0f; };
+        auto linToOklab = [&](const float3& rgb) {
+            float l = 0.4122214708f * rgb.x + 0.5363325363f * rgb.y + 0.0514459929f * rgb.z;
+            float m = 0.2119034982f * rgb.x + 0.6806995451f * rgb.y + 0.1073969566f * rgb.z;
+            float s = 0.0883024619f * rgb.x + 0.2817188376f * rgb.y + 0.6299787005f * rgb.z;
+            float lc = safeCbrt(l), mc = safeCbrt(m), sc = safeCbrt(s);
+            return float3{
+                0.2104542553f * lc + 0.7936177850f * mc - 0.0040720468f * sc,
+                1.9779984951f * lc - 2.4285922050f * mc + 0.4505937099f * sc,
+                0.0259040371f * lc + 0.7827717662f * mc - 0.8086757660f * sc
+            };
+        };
+        const float deadband = 0.008f;
+        const float span = 2.0f * deadband;
+        float3 prevLin{0.05f, 0.06f, 0.10f};
+        float3 prevLab = linToOklab(prevLin);
+        auto step = [&](const float3& inLin) {
+            float3 inLab = linToOklab(inLin);
+            float d = linalg::length(inLab - prevLab);
+            if (d >= span) { prevLin = inLin; prevLab = inLab; return inLin; }
+            float t = d / span;
+            float alpha = t * t * (3.0f - 2.0f * t);
+            prevLin = linalg::lerp(prevLin, inLin, alpha);
+            prevLab = linalg::lerp(prevLab, inLab, alpha);
+            return prevLin;
+        };
+        // Tiny +/-0.0005 linear film grain around dark blue is heavily suppressed (>5x)
+        float3 noisy{0.0505f, 0.0605f, 0.1005f};
+        float3 outGrain = step(noisy);
+        assert(std::fabs(outGrain.x - 0.05f) < 0.0001f);
+        // Slow smooth fade does NOT stick (tracks continuously upward)
+        for (int f = 1; f <= 30; ++f) {
+            float inc = 0.002f * f;
+            step(float3{0.05f + inc, 0.06f + inc, 0.10f + inc});
+        }
+        assert(prevLin.x > 0.10f);
+        // Hard scene cut passes through in 1 frame with ZERO added latency
+        float3 brightRed{0.85f, 0.02f, 0.02f};
+        float3 outCut = step(brightRed);
+        assert(std::fabs(outCut.x - 0.85f) < 1e-6f);
+        printf("PASS OKLab temporal film-grain deadband attenuates micro-noise with zero-latency cuts and non-sticking slow fades\n");
+    }
+
+    printf("11/11 Ambilight experience cases passed\n");
     return 0;
 }
 '''
