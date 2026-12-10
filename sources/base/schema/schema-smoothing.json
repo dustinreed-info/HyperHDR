@@ -152,6 +152,20 @@
 				}
 			},
 			"propertyOrder" : 11
+		},
+		"perceptualSmoothing" :
+		{
+			"type" : "boolean",
+			"format": "checkbox",
+			"title" : "Perceptual OKLab smoothing",
+			"default" : true,
+			"required" : false,
+			"options": {
+				"dependencies": {
+					"type": ["HybridInterpolator", "ExponentialInterpolator"]
+				}
+			},
+			"propertyOrder" : 12
 		}
 	},
 	"additionalProperties" : false

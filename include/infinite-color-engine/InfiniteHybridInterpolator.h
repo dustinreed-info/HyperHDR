@@ -24,6 +24,7 @@ public:
 	void setSpringiness(float stiffness, float damping) override;
 	void setMaxLuminanceChangePerFrame(float maxYChangePerFrame) override;
 	void setSceneCutBoost(float boost) override;
+	void setPerceptualSpace(bool enabled) override;
 
 	void resetToColors(std::vector<linalg::aliases::float3> colors, float startTimeMs);
 	static void test();
@@ -43,4 +44,5 @@ private:
 	float _damping = 26.0f;
 	float _maxLuminanceChangePerStep = 0.02f;
 	float _sceneCutBoost = 0.5f;
+	bool _perceptualSpace = true;
 };

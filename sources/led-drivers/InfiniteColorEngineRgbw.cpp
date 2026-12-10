@@ -82,6 +82,82 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 	}
 }
 
+void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const float3& whitePointRgb,
+											std::vector<uint16_t>& output, LedString::ColorOrder colorOrder) const
+{
+	const size_t ledCount = infiniteColors.size();
+	output.resize(ledCount * 4);
+
+	const float whiteMixerThreshold255 = whiteMixerThreshold * 255.0f;
+	const bool customWhite = linalg::minelem(whitePointRgb) < 0.99999f || linalg::maxelem(whitePointRgb) > 1.00001f;
+	const float3 safeWhitePoint = linalg::max(whitePointRgb, float3{ denom });
+	const float3 invWhitePointRgb = customWhite
+		? float3{ 1.0f / safeWhitePoint.x, 1.0f / safeWhitePoint.y, 1.0f / safeWhitePoint.z }
+		: float3{ 1.0f, 1.0f, 1.0f };
+	float invWhiteMixerMian255 = (255.0f - whiteMixerThreshold255);
+	invWhiteMixerMian255 = (invWhiteMixerMian255 > denom) ? 1.0f / invWhiteMixerMian255 : 0.0f;
+
+	auto toU16 = [](float v255) -> uint16_t {
+		return static_cast<uint16_t>(std::lround(std::clamp(v255 * 257.0f, 0.0f, 65535.0f)));
+	};
+
+	uint16_t* dst = output.data();
+	for (const float3& rgbCalibrated : infiniteColors)
+	{
+		if (linalg::maxelem(rgbCalibrated) <= 1e-6f)
+		{
+			dst[0] = 0; dst[1] = 0; dst[2] = 0; dst[3] = 0;
+			dst += 4;
+			continue;
+		}
+
+		const float3 base255 = linalg::clamp(rgbCalibrated, 0.0f, 1.0f) * 255.0f;
+		float w_output = 0.0f;
+		float3 residualRgb = base255;
+
+		if (whiteLedIntensity > denom)
+		{
+			const float common = std::max(0.0f, customWhite ? linalg::minelem(base255 * invWhitePointRgb) : linalg::minelem(base255));
+			const float w_factor = (invWhiteMixerMian255 > denom) ? std::clamp((common - whiteMixerThreshold255) * invWhiteMixerMian255, 0.0f, 1.0f) : 1.0f;
+			const float base_w_amount = common * w_factor;
+			w_output = std::min(255.0f, base_w_amount / whiteLedIntensity);
+			if (w_output > 0.0f)
+			{
+				const float3 rgbSub = customWhite ? (safeWhitePoint * (w_output * whiteLedIntensity)) : float3{ w_output * whiteLedIntensity };
+				residualRgb = linalg::max(base255 - rgbSub, float3{ 0.0f });
+			}
+		}
+
+		const uint16_t r16 = toU16(residualRgb.x);
+		const uint16_t g16 = toU16(residualRgb.y);
+		const uint16_t b16 = toU16(residualRgb.z);
+		const uint16_t w16 = toU16(w_output);
+
+		switch (colorOrder)
+		{
+			case LedString::ColorOrder::ORDER_BGR:
+				dst[0] = b16; dst[1] = g16; dst[2] = r16; dst[3] = w16;
+				break;
+			case LedString::ColorOrder::ORDER_RBG:
+				dst[0] = r16; dst[1] = b16; dst[2] = g16; dst[3] = w16;
+				break;
+			case LedString::ColorOrder::ORDER_GRB:
+				dst[0] = g16; dst[1] = r16; dst[2] = b16; dst[3] = w16;
+				break;
+			case LedString::ColorOrder::ORDER_GBR:
+				dst[0] = g16; dst[1] = b16; dst[2] = r16; dst[3] = w16;
+				break;
+			case LedString::ColorOrder::ORDER_BRG:
+				dst[0] = b16; dst[1] = r16; dst[2] = g16; dst[3] = w16;
+				break;
+			default: [[likely]]
+				dst[0] = r16; dst[1] = g16; dst[2] = b16; dst[3] = w16;
+				break;
+		}
+		dst += 4;
+	}
+}
+
 template<bool CustomWhiteTemp>
 byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invWhiteMixerMian255, const float whiteMixerThreshold255, const float whiteLedIntensity, const float3& whitePointRgb, const float3& invWhitePointRgb, LedString::ColorOrder colorOrder)
 {

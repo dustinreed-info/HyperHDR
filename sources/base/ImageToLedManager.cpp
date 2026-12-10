@@ -36,8 +36,10 @@ using namespace linalg::aliases;
 void ImageToLedManager::registerProcessingUnit(
 	const unsigned width,
 	const unsigned height,
-	const unsigned horizontalBorder,
-	const unsigned verticalBorder)
+	const unsigned topBorder,
+	const unsigned bottomBorder,
+	const unsigned leftBorder,
+	const unsigned rightBorder)
 {
 	if (width > 0 && height > 0)
 		_colorAveraging = std::make_unique<ImageColorAveraging>(
@@ -46,8 +48,10 @@ void ImageToLedManager::registerProcessingUnit(
 			_sparseProcessing,
 			width,
 			height,
-			horizontalBorder,
-			verticalBorder,
+			topBorder,
+			bottomBorder,
+			leftBorder,
+			rightBorder,
 			_instanceIndex,
 			_ledString.leds(),
 			_subtitleFilter,
@@ -147,7 +151,7 @@ void ImageToLedManager::handleSettingsUpdate(settings::type type, const QJsonDoc
 		}
 
 		if (needRebuild && _colorAveraging != nullptr)
-			registerProcessingUnit(_colorAveraging->width(), _colorAveraging->height(), _colorAveraging->horizontalBorder(), _colorAveraging->verticalBorder());
+			registerProcessingUnit(_colorAveraging->width(), _colorAveraging->height(), _colorAveraging->topBorder(), _colorAveraging->bottomBorder(), _colorAveraging->leftBorder(), _colorAveraging->rightBorder());
 	}
 }
 
@@ -160,7 +164,7 @@ void ImageToLedManager::setSize(unsigned width, unsigned height)
 	}
 
 	// Construct a new buffer and mapping
-	registerProcessingUnit(width, height, 0, 0);
+	registerProcessingUnit(width, height, 0, 0, 0, 0);
 }
 
 void ImageToLedManager::setLedString(const LedString& ledString)
@@ -174,7 +178,7 @@ void ImageToLedManager::setLedString(const LedString& ledString)
 		unsigned height = _colorAveraging->height();
 
 		// Construct a new buffer and mapping
-		registerProcessingUnit(width, height, 0, 0);
+		registerProcessingUnit(width, height, 0, 0, 0, 0);
 	}
 }
 
@@ -211,7 +215,7 @@ void ImageToLedManager::setSparseProcessing(bool sparseProcessing)
 		unsigned width = _colorAveraging->width();
 		unsigned height = _colorAveraging->height();
 
-		registerProcessingUnit(width, height, 0, 0);
+		registerProcessingUnit(width, height, 0, 0, 0, 0);
 	}
 }
 
@@ -228,7 +232,7 @@ void ImageToLedManager::setLedMappingType(int mapType)
 		unsigned width = _colorAveraging->width();
 		unsigned height = _colorAveraging->height();
 
-		registerProcessingUnit(width, height, 0, 0);
+		registerProcessingUnit(width, height, 0, 0, 0, 0);
 	}
 
 	if (_orgmappingType != _mappingType)
@@ -253,12 +257,12 @@ bool ImageToLedManager::getScanParameters(size_t led, double& hscanBegin, double
 
 void ImageToLedManager::verifyBorder(const Image<ColorRgb>& image)
 {
-	if (!_borderProcessor->enabled() && (_colorAveraging->horizontalBorder() != 0 || _colorAveraging->verticalBorder() != 0))
+	if (!_borderProcessor->enabled() && (_colorAveraging->topBorder() != 0 || _colorAveraging->bottomBorder() != 0 || _colorAveraging->leftBorder() != 0 || _colorAveraging->rightBorder() != 0))
 	{
 		Debug(_log, "Reset border");
 		_borderProcessor->process(image);
 
-		registerProcessingUnit(image.width(), image.height(), 0, 0);
+		registerProcessingUnit(image.width(), image.height(), 0, 0, 0, 0);
 	}
 
 	if (_borderProcessor->enabled() && _borderProcessor->process(image))
@@ -268,12 +272,12 @@ void ImageToLedManager::verifyBorder(const Image<ColorRgb>& image)
 		if (border.unknown)
 		{
 			// Construct a new buffer and mapping
-			registerProcessingUnit(image.width(), image.height(), 0, 0);
+			registerProcessingUnit(image.width(), image.height(), 0, 0, 0, 0);
 		}
 		else
 		{
 			// Construct a new buffer and mapping
-			registerProcessingUnit(image.width(), image.height(), border.horizontalSize, border.verticalSize);
+			registerProcessingUnit(image.width(), image.height(), border.effectiveTop(), border.effectiveBottom(), border.effectiveLeft(), border.effectiveRight());
 		}
 	}
 }

@@ -395,6 +395,55 @@ int DriverNetWled::writeDdpRgb48(const std::vector<linalg::aliases::float3>& col
 	return (ledCount <= maxChunkLeds) ? lastRc : static_cast<int>(totalBytes);
 }
 
+// Encode float3 RGB frames through ICE RGBW as 16-bit big-endian DDP RGBW64 (dataType 0x1C) with zero per-frame heap allocations.
+int DriverNetWled::writeDdpRgbw64(const std::vector<linalg::aliases::float3>& colors)
+{
+	constexpr std::size_t ddpHeader = 10;
+	constexpr std::size_t bytesPerLed = 8;
+	constexpr std::size_t maxChunkLeds = 180; // 180 * 8 = 1440 bytes + 10-byte header = 1450 bytes
+	const std::size_t ledCount = colors.size();
+	const std::size_t totalBytes = ledCount * bytesPerLed;
+
+	_infiniteColorEngineRgbw.renderRgbwFrame16(colors, _ice_white_mixer_threshold, _ice_white_led_intensity, _ice_white_temperatur, _rgbw16Buffer, _colorOrder);
+
+	_ddpSequenceNum = (_ddpSequenceNum % 0x0F) + 1;
+
+	int lastRc = 0;
+	std::size_t ledOffset = 0;
+	while (ledOffset < ledCount)
+	{
+		const std::size_t chunkLeds = std::min<std::size_t>(ledCount - ledOffset, maxChunkLeds);
+		const std::size_t chunkBytes = chunkLeds * bytesPerLed;
+		const uint32_t byteOffset = static_cast<uint32_t>(ledOffset * bytesPerLed);
+		const bool isLast = (ledOffset + chunkLeds >= ledCount);
+
+		_udpPacket[0] = isLast ? 0x41 : 0x40;
+		_udpPacket[1] = _ddpSequenceNum;
+		_udpPacket[2] = 0x1C;
+		_udpPacket[3] = 0x01;
+		_udpPacket[4] = static_cast<uint8_t>((byteOffset >> 24) & 0xFF);
+		_udpPacket[5] = static_cast<uint8_t>((byteOffset >> 16) & 0xFF);
+		_udpPacket[6] = static_cast<uint8_t>((byteOffset >> 8) & 0xFF);
+		_udpPacket[7] = static_cast<uint8_t>(byteOffset & 0xFF);
+		_udpPacket[8] = static_cast<uint8_t>((chunkBytes >> 8) & 0xFF);
+		_udpPacket[9] = static_cast<uint8_t>(chunkBytes & 0xFF);
+
+		uint8_t* dst = _udpPacket.data() + ddpHeader;
+		const uint16_t* src = _rgbw16Buffer.data() + ledOffset * 4;
+		for (std::size_t i = 0; i < chunkLeds * 4; ++i)
+		{
+			const uint16_t v = src[i];
+			*dst++ = static_cast<uint8_t>(v >> 8);
+			*dst++ = static_cast<uint8_t>(v & 0xFF);
+		}
+
+		lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
+		ledOffset += chunkLeds;
+	}
+
+	return (ledCount <= maxChunkLeds) ? lastRc : static_cast<int>(totalBytes);
+}
+
 // Preserve the v22 DRGB/DNRGB packet layout without allocating for each frame.
 int DriverNetWled::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 {
@@ -409,6 +458,7 @@ int DriverNetWled::writeFiniteColors(const std::vector<ColorRgb>& ledValues)
 
 std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonlinearRgbColors)
 {
+	const bool useRgbw64 = (_useDdp && _ddp16bit && _enable_ice_rgbw);
 	const bool useRgb48 = (_useDdp && _ddp16bit && !_enable_ice_rgbw);
 	if (nonlinearRgbColors->empty() || (!_enable_ice_rgbw && !useRgb48))
 	{
@@ -418,6 +468,11 @@ std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonli
 	if (nonlinearRgbColors->size() != _ledCount)
 	{
 		setLedCount(static_cast<int>(nonlinearRgbColors->size()));
+	}
+
+	if (useRgbw64)
+	{
+		return { true, writeDdpRgbw64(*nonlinearRgbColors) };
 	}
 
 	if (useRgb48)

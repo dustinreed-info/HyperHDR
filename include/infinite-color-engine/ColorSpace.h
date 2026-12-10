@@ -271,6 +271,10 @@ namespace ColorSpaceMath
 
 	float3 oklab_to_linear_rgb(const float3& lab);
 
+	float3 srgb_to_oklab(const float3& srgb);
+
+	float3 oklab_to_srgb(const float3& lab);
+
 	void test_oklab();
 
 	double2 primaryRotateAndScale(const double2 primary,

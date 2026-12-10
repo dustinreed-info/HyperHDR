@@ -48,6 +48,27 @@ ImageColorAveraging::ImageColorAveraging(
 				const unsigned height,
 				const unsigned horizontalBorder,
 				const unsigned verticalBorder,
+				const quint8 instanceIndex,
+				const std::vector<LedString::Led>& leds,
+				const bool subtitleFilter,
+				const float edgeGradient,
+				const float chromaWeight)
+	: ImageColorAveraging(_log, mappingType, sparseProcessing, width, height,
+		horizontalBorder, horizontalBorder, verticalBorder, verticalBorder,
+		instanceIndex, leds, subtitleFilter, edgeGradient, chromaWeight)
+{
+}
+
+ImageColorAveraging::ImageColorAveraging(
+				const LoggerName& _log,
+				const int mappingType,
+				const bool sparseProcessing,
+				const unsigned width,
+				const unsigned height,
+				const unsigned topBorder,
+				const unsigned bottomBorder,
+				const unsigned leftBorder,
+				const unsigned rightBorder,
 				const quint8 /*instanceIndex*/,
 				const std::vector<LedString::Led>& leds,
 				const bool subtitleFilter,
@@ -56,8 +77,10 @@ ImageColorAveraging::ImageColorAveraging(
 	: _width(width)
 	, _height(height)
 	, _sparseProcessing(sparseProcessing)
-	, _horizontalBorder(horizontalBorder)
-	, _verticalBorder(verticalBorder)
+	, _topBorder((topBorder + bottomBorder < height) ? topBorder : 0)
+	, _bottomBorder((topBorder + bottomBorder < height) ? bottomBorder : 0)
+	, _leftBorder((leftBorder + rightBorder < width) ? leftBorder : 0)
+	, _rightBorder((leftBorder + rightBorder < width) ? rightBorder : 0)
 	, _subtitleFilter(subtitleFilter)
 	, _edgeGradient(std::clamp(edgeGradient, 0.0f, 1.0f))
 	, _chromaScale(static_cast<uint32_t>(std::lround(std::clamp(chromaWeight, 0.0f, 1.0f) * 12.0f)))
@@ -66,8 +89,8 @@ ImageColorAveraging::ImageColorAveraging(
 	, _weightSums()
 	, _colorGroups()
 {
-	Q_ASSERT(_width > 2 * _verticalBorder);
-	Q_ASSERT(_height > 2 * _horizontalBorder);
+	Q_ASSERT(_width > _leftBorder + _rightBorder);
+	Q_ASSERT(_height > _topBorder + _bottomBorder);
 	Q_ASSERT(_width < 10000);
 	Q_ASSERT(_height < 10000);
 
@@ -88,10 +111,10 @@ ImageColorAveraging::ImageColorAveraging(
 	_subtitleHold.assign(leds.size(), 0);
 	_subtitleMode.assign(leds.size(), 0);
 
-	const int32_t xOffset = _verticalBorder;
-	const int32_t actualWidth = _width - 2 * _verticalBorder;
-	const int32_t yOffset = _horizontalBorder;
-	const int32_t actualHeight = _height - 2 * _horizontalBorder;
+	const int32_t xOffset = _leftBorder;
+	const int32_t actualWidth = _width - _leftBorder - _rightBorder;
+	const int32_t yOffset = _topBorder;
+	const int32_t actualHeight = _height - _topBorder - _bottomBorder;
 
 	size_t   totalCount = 0;
 	size_t   totalCapasity = 0;
@@ -276,11 +299,31 @@ unsigned ImageColorAveraging::height() const
 
 unsigned ImageColorAveraging::horizontalBorder() const
 {
-	return _horizontalBorder;
+	return std::min(_topBorder, _bottomBorder);
 }
 
 unsigned ImageColorAveraging::verticalBorder() const {
-	return _verticalBorder;
+	return std::min(_leftBorder, _rightBorder);
+}
+
+unsigned ImageColorAveraging::topBorder() const
+{
+	return _topBorder;
+}
+
+unsigned ImageColorAveraging::bottomBorder() const
+{
+	return _bottomBorder;
+}
+
+unsigned ImageColorAveraging::leftBorder() const
+{
+	return _leftBorder;
+}
+
+unsigned ImageColorAveraging::rightBorder() const
+{
+	return _rightBorder;
 }
 
 void ImageColorAveraging::process(std::vector<float3>& ledColors, const Image<ColorRgb>& image)

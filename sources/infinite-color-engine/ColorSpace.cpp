@@ -435,27 +435,18 @@ namespace ColorSpaceMath
 		return dx + primaries[3];
 	}
 
-	inline float ufast_cbrt(float x)
+	inline float safe_cbrtf(float x)
 	{
-		union {
-			int i;
-			float f;
-		} v;
-		v.f = x;
-		v.i = 0x2a5120a8 + v.i / 3;
-
-		float y = v.f;
-		y = y - (y - x / (y * y)) / 3.0f;
-		return y;
+		return (x > 0.0f) ? std::cbrtf(x) : 0.0f;
 	}
-	
+
 	float3 linear_rgb_to_oklab(const float3& rgb)
 	{
 		float3 lms = mul(oklabM1, rgb);
 		float3 lms_cbrt = {
-			ufast_cbrt(lms.x),
-			ufast_cbrt(lms.y),
-			ufast_cbrt(lms.z)
+			safe_cbrtf(lms.x),
+			safe_cbrtf(lms.y),
+			safe_cbrtf(lms.z)
 		};
 		return mul(oklabM2, lms_cbrt);
 	}
@@ -469,6 +460,25 @@ namespace ColorSpaceMath
 			lms_cbrt.z * lms_cbrt.z * lms_cbrt.z
 		};
 		return mul(oklabInvM1, lms);
+	}
+
+	float3 srgb_to_oklab(const float3& srgb)
+	{
+		auto toLin = [](float v) -> float {
+			v = std::clamp(v, 0.0f, 1.0f);
+			return (v <= 0.04045f) ? (v / 12.92f) : std::pow((v + 0.055f) / 1.055f, 2.4f);
+		};
+		return linear_rgb_to_oklab(float3{ toLin(srgb.x), toLin(srgb.y), toLin(srgb.z) });
+	}
+
+	float3 oklab_to_srgb(const float3& lab)
+	{
+		const float3 lin = oklab_to_linear_rgb(lab);
+		auto toSrgb = [](float v) -> float {
+			v = std::clamp(v, 0.0f, 1.0f);
+			return (v <= 0.0031308f) ? (v * 12.92f) : (1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f);
+		};
+		return float3{ toSrgb(lin.x), toSrgb(lin.y), toSrgb(lin.z) };
 	}
 	
 	float3 clamp_oklab_chroma_to_gamut(const float3& oklab)

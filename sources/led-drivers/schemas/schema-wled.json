@@ -64,8 +64,7 @@
 			"default": false,
 			"options": {
 				"dependencies": {
-					"useDdp": true,
-					"enable_ice_rgbw": false
+					"useDdp": true
 				}
 			},
 			"propertyOrder": 6.5

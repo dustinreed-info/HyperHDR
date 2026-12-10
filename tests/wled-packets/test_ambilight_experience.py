@@ -249,7 +249,110 @@ int main() {
         printf("PASS ExponentialInterpolator scene-cut boost accelerates hard cuts and clamps negative dt\n");
     }
 
-    printf("5/5 Ambilight experience cases passed\n");
+    // 6. Perceptual OKLab smoothing round-trip (zero NaN on black) and cross-hue midpoint brightness
+    {
+        auto safeCbrt = [](float x) { return (x > 0.0f) ? std::cbrtf(x) : 0.0f; };
+        auto linToOklab = [&](const float3& rgb) {
+            float l = 0.4122214708f * rgb.x + 0.5363325363f * rgb.y + 0.0514459929f * rgb.z;
+            float m = 0.2119034982f * rgb.x + 0.6806995451f * rgb.y + 0.1073969566f * rgb.z;
+            float s = 0.0883024619f * rgb.x + 0.2817188376f * rgb.y + 0.6299787005f * rgb.z;
+            float lc = safeCbrt(l), mc = safeCbrt(m), sc = safeCbrt(s);
+            return float3{
+                0.2104542553f * lc + 0.7936177850f * mc - 0.0040720468f * sc,
+                1.9779984951f * lc - 2.4285922050f * mc + 0.4505937099f * sc,
+                0.0259040371f * lc + 0.7827717662f * mc - 0.8086757660f * sc
+            };
+        };
+        auto oklabToLin = [](const float3& lab) {
+            float lc = lab.x + 0.3963377774f * lab.y + 0.2158037573f * lab.z;
+            float mc = lab.x - 0.1055613458f * lab.y - 0.0638541728f * lab.z;
+            float sc = lab.x - 0.0894841775f * lab.y - 1.2914855480f * lab.z;
+            float l = lc * lc * lc, m = mc * mc * mc, s = sc * sc * sc;
+            return float3{
+                 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s,
+                -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s,
+                -0.0228834462f * l - 0.7034186147f * m + 1.7263020608f * s
+            };
+        };
+        auto linToSrgb = [](float v) {
+            v = std::clamp(v, 0.0f, 1.0f);
+            return (v <= 0.0031308f) ? (v * 12.92f) : (1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f);
+        };
+        auto srgbToOklab = [&](const float3& c) {
+            return linToOklab(float3{ srgbToLin(c.x), srgbToLin(c.y), srgbToLin(c.z) });
+        };
+        auto oklabToSrgb = [&](const float3& lab) {
+            float3 lin = oklabToLin(lab);
+            return float3{ linToSrgb(lin.x), linToSrgb(lin.y), linToSrgb(lin.z) };
+        };
+        // Exact black must never produce NaN
+        float3 blackLab = srgbToOklab(float3{0, 0, 0});
+        assert(std::isfinite(blackLab.x) && std::isfinite(blackLab.y) && std::isfinite(blackLab.z));
+        assert(blackLab.x == 0.0f && blackLab.y == 0.0f && blackLab.z == 0.0f);
+        // Red -> Green midpoint in OKLab avoids sRGB's ~21% muddy dark dip
+        float3 redLab = srgbToOklab(float3{1, 0, 0});
+        float3 greenLab = srgbToOklab(float3{0, 1, 0});
+        float3 midOklabSrgb = oklabToSrgb(linalg::lerp(redLab, greenLab, 0.5f));
+        float midOklabLinLum = 0.2126f * srgbToLin(midOklabSrgb.x) + 0.7152f * srgbToLin(midOklabSrgb.y) + 0.0722f * srgbToLin(midOklabSrgb.z);
+        float midSrgbLinLum = 0.2126f * srgbToLin(0.5f) + 0.7152f * srgbToLin(0.5f);
+        assert(midOklabLinLum > midSrgbLinLum * 2.0f);
+        printf("PASS perceptual OKLab smoothing preserves midpoint brightness without black NaN\n");
+    }
+
+    // 7. Asymmetric black border detection + fast bright-edge uncrop hysteresis
+    {
+        struct BB {
+            bool unknown = true;
+            int top = -1, bottom = -1, left = -1, right = -1;
+            bool operator==(const BB& o) const {
+                return unknown ? o.unknown : (!o.unknown && top == o.top && bottom == o.bottom && left == o.left && right == o.right);
+            }
+        };
+        // Simulate IMAX switch from 2.39:1 (top=20, bottom=20) -> 1.78:1 (top=0, bottom=0)
+        BB cur{false, 20, 20, 0, 0};
+        BB prev = cur;
+        unsigned consistent = 0, inconsistent = 0;
+        const unsigned borderSwitch = 50, maxInconsistent = 10, fastUncrop = 4;
+        auto feed = [&](const BB& next) {
+            auto isUncrop = [&](const BB& c) {
+                return !cur.unknown && !c.unknown && (c.top < cur.top || c.bottom < cur.bottom || c.left < cur.left || c.right < cur.right);
+            };
+            if (next == prev) { consistent++; inconsistent = 0; }
+            else if (isUncrop(next)) {
+                if (!isUncrop(prev)) { prev = next; consistent = 1; inconsistent = 0; }
+                else {
+                    prev.top = std::min(prev.top, next.top);
+                    prev.bottom = std::min(prev.bottom, next.bottom);
+                    prev.left = std::min(prev.left, next.left);
+                    prev.right = std::min(prev.right, next.right);
+                    consistent++; inconsistent = 0;
+                }
+            } else {
+                inconsistent++;
+                if (inconsistent <= maxInconsistent) return false;
+                prev = next; consistent = 0;
+            }
+            if (cur == prev) { inconsistent = 0; return false; }
+            unsigned needed = isUncrop(prev) ? fastUncrop : borderSwitch;
+            if (cur.unknown || consistent >= needed) { cur = prev; return true; }
+            return false;
+        };
+        // 2-frame transient bright flash must NOT uncrop
+        assert(!feed(BB{false, 0, 0, 0, 0}));
+        assert(!feed(BB{false, 0, 0, 0, 0}));
+        assert(cur.top == 20 && cur.bottom == 20);
+        // Sustained 4-frame IMAX expansion uncrops immediately
+        assert(!feed(BB{false, 0, 0, 0, 0}));
+        assert(feed(BB{false, 0, 0, 0, 0}));
+        assert(cur.top == 0 && cur.bottom == 0);
+        // Asymmetric crop (top=18, bottom=0) still requires full 50-frame hysteresis
+        for (int f = 0; f < 49; ++f) assert(!feed(BB{false, 18, 0, 0, 0}));
+        for (int f = 0; f < 15; ++f) { if (feed(BB{false, 18, 0, 0, 0})) break; }
+        assert(cur.top == 18 && cur.bottom == 0);
+        printf("PASS asymmetric black borders preserve hysteresis on crop and uncrop fast on IMAX expansion\n");
+    }
+
+    printf("7/7 Ambilight experience cases passed\n");
     return 0;
 }
 '''

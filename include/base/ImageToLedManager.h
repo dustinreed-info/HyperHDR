@@ -51,8 +51,10 @@ private:
 	void registerProcessingUnit(
 		const unsigned width,
 		const unsigned height,
-		const unsigned horizontalBorder,
-		const unsigned verticalBorder);
+		const unsigned topBorder,
+		const unsigned bottomBorder,
+		const unsigned leftBorder,
+		const unsigned rightBorder);
 
 private slots:
 	void handleSettingsUpdate(settings::type type, const QJsonDocument& config);

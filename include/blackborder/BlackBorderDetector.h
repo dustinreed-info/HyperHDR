@@ -10,6 +10,16 @@ namespace hyperhdr
 		bool unknown;
 		int horizontalSize;
 		int verticalSize;
+		int topSize = -1;
+		int bottomSize = -1;
+		int leftSize = -1;
+		int rightSize = -1;
+
+		int effectiveTop() const { return (topSize >= 0) ? topSize : horizontalSize; }
+		int effectiveBottom() const { return (bottomSize >= 0) ? bottomSize : horizontalSize; }
+		int effectiveLeft() const { return (leftSize >= 0) ? leftSize : verticalSize; }
+		int effectiveRight() const { return (rightSize >= 0) ? rightSize : verticalSize; }
+
 		bool operator== (const BlackBorder& other) const;
 	};
 

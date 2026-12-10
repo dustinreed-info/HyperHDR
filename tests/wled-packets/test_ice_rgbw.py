@@ -42,6 +42,7 @@ class InfiniteColorEngineRgbw {
 	};
 public:
 	void renderRgbwFrame(const std::vector<linalg::aliases::float3>& infiniteColors, const int currentInterval, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint8_t>& output, size_t writeIndex, LedString::ColorOrder colorOrder);
+	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder) const;
 private:
 	template<bool CustomWhiteTemp>
 	linalg::aliases::byte4 encodeRgbwFrame(const linalg::aliases::float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invWhiteMixerMian255, const float whiteMixerThreshold255, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, const linalg::aliases::float3& invWhitePointRgb, LedString::ColorOrder colorOrder);
@@ -122,6 +123,30 @@ int main() {
 		in[0] = float3{ 0.02f / 255.0f, 0.02f / 255.0f, 0.02f / 255.0f };
 		engine.renderRgbwFrame(in, 8, 0.0f, 1.8f, float3{ 1.0f, 1.0f, 1.0f }, out, 0, LedString::ColorOrder::ORDER_RGB);
 		CHECK(out[0] == 0 && out[1] == 0 && out[2] == 0 && out[3] == 0);
+	}});
+
+	cases.push_back({"renderRgbwFrame16 outputs exact continuous 16-bit RGBW64 with custom white point and threshold", [] {
+		InfiniteColorEngineRgbw engine;
+		const float3 wp = { 0.90f, 0.95f, 1.00f };
+		std::vector<float3> in = {
+			float3{ 0.25f / 255.0f, 0.25f / 255.0f, 0.25f / 255.0f }, // sub-LSB dark gray (below 0.20 threshold -> W=0, smooth 16-bit RGB)
+			float3{ 180.0f / 255.0f, 190.0f / 255.0f, 200.0f / 255.0f } // bright neutral (above threshold -> continuous W + residual RGB)
+		};
+		std::vector<uint16_t> out;
+		engine.renderRgbwFrame16(in, 0.20f, 1.8f, wp, out, LedString::ColorOrder::ORDER_RGB);
+		CHECK(out.size() == 8);
+		// Pixel 0: 0.25/255 -> ~64/65535 on RGB, W=0
+		CHECK(out[0] >= 62 && out[0] <= 66 && out[1] == out[0] && out[2] == out[0] && out[3] == 0);
+		// Pixel 1: exact colorimetric reconstruction to < 0.01/255 (16-bit precision!)
+		const double r = out[4] / 257.0, g = out[5] / 257.0, b = out[6] / 257.0, w = out[7] / 257.0;
+		CHECK(w > 60.0);
+		CHECK(std::fabs((r + w * 1.8 * wp.x) - 180.0) < 0.02);
+		CHECK(std::fabs((g + w * 1.8 * wp.y) - 190.0) < 0.02);
+		CHECK(std::fabs((b + w * 1.8 * wp.z) - 200.0) < 0.02);
+		// Verify colorOrder permutation (GRB) keeps W in slot 3
+		std::vector<uint16_t> outGrb;
+		engine.renderRgbwFrame16(in, 0.20f, 1.8f, wp, outGrb, LedString::ColorOrder::ORDER_GRB);
+		CHECK(outGrb[4] == out[5] && outGrb[5] == out[4] && outGrb[6] == out[6] && outGrb[7] == out[7]);
 	}});
 
 	unsigned failures = 0;

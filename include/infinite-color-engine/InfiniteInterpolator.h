@@ -28,5 +28,6 @@ public:
 	virtual void setMaxLuminanceChangePerFrame(float /*maxYChangePerFrame*/) {};
 	virtual void setSmoothingFactor(float /*factor*/) {};
 	virtual void setSceneCutBoost(float /*boost*/) {};
+	virtual void setPerceptualSpace(bool /*enabled*/) {};
 	bool isAnimationComplete() { return _isAnimationComplete; }
 };

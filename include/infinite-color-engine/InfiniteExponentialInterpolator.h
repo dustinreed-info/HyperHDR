@@ -23,12 +23,15 @@ public:
 
 	void setTransitionDuration(float durationMs) override;
 	void setSceneCutBoost(float boost) override;
+	void setPerceptualSpace(bool enabled) override;
 
 	void resetToColors(std::vector<linalg::aliases::float3>&& colors, float startTimeMs);
 	static void test();
 private:
 	std::vector<linalg::aliases::float3> _currentColorsRGB;
 	std::vector<linalg::aliases::float3> _targetColorsRGB;
+	std::vector<linalg::aliases::float3> _exactTargetRGB;
+	std::optional<std::vector<linalg::aliases::float3>> _cachedOutputRGB;
 
 	float _initialDuration = 150.0f;
 	float _tau  = 150.0f;
@@ -36,4 +39,5 @@ private:
 	long long _targetTime = 0;
 	long long _lastUpdate = 0;
 	float _sceneCutBoost = 0.5f;
+	bool _perceptualSpace = true;
 };

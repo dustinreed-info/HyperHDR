@@ -82,6 +82,7 @@ private:
 		float		  damping;
 		float		  y_limit;
 		float		  sceneCutBoost = 0.5f;
+		bool		  perceptualSmoothing = true;
 	};
 
 	std::vector<std::unique_ptr<SmoothingConfig>> _configurations;

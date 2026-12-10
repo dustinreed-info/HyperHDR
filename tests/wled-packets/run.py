@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
@@ -24,11 +25,14 @@ def extract_method(src, sig):
 
 method = (
     (extract_method(source, "int DriverNetWled::writeRawChannels(") + "\n"
-     + extract_method(source, "int DriverNetWled::writeDdpRgb48(") + "\n")
+     + extract_method(source, "int DriverNetWled::writeDdpRgb48(") + "\n"
+     + extract_method(source, "int DriverNetWled::writeDdpRgbw64(") + "\n")
     if not args.baseline else ""
 ) + extract_method(source, "int DriverNetWled::writeFiniteColors(")
-build = root / "build-wled-packets" / (("baseline" if args.baseline else "optimized") + ("-sanitized" if args.sanitize else ""))
-build.mkdir(parents=True, exist_ok=True)
+ice_src = (root / "sources/led-drivers/InfiniteColorEngineRgbw.cpp").read_text()
+ice_body = ice_src[ice_src.index("namespace {"):]
+_tmpdir = tempfile.TemporaryDirectory(prefix="hyperhdr-wled-packets-")
+build = Path(_tmpdir.name)
 harness = r'''
 #include <array>
 #include <vector>
@@ -50,12 +54,38 @@ void* operator new(std::size_t size) {
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 struct Datagram { unsigned size = 0; std::array<uint8_t, 1472> data{}; };
+namespace LedString {
+enum class ColorOrder { ORDER_RGB, ORDER_BGR, ORDER_RBG, ORDER_GRB, ORDER_GBR, ORDER_BRG };
+}
+class InfiniteColorEngineRgbw {
+	struct LEDState {
+		linalg::aliases::float3 error = linalg::aliases::float3{ 0.0f };
+		linalg::aliases::float3 last_input = linalg::aliases::float3{ -1.0f };
+		linalg::aliases::byte4 last_sent_bytes = linalg::aliases::byte4{ uint8_t(0) };
+		int8_t flow_control = 0;
+	};
+public:
+	void renderRgbwFrame(const std::vector<linalg::aliases::float3>& infiniteColors, const int currentInterval, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint8_t>& output, size_t writeIndex, LedString::ColorOrder colorOrder);
+	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder) const;
+private:
+	template<bool CustomWhiteTemp>
+	linalg::aliases::byte4 encodeRgbwFrame(const linalg::aliases::float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invWhiteMixerMian255, const float whiteMixerThreshold255, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, const linalg::aliases::float3& invWhitePointRgb, LedString::ColorOrder colorOrder);
+	std::vector<LEDState> states;
+};
+using namespace linalg::aliases;
+''' + ice_body + r'''
 class DriverNetWled {
 public:
     unsigned _ledCount = 0, _ledRGBCount = 0, packetCount = 0;
     bool _useDdp = false;
     uint8_t _ddpSequenceNum = 0;
     int result = 0;
+    InfiniteColorEngineRgbw _infiniteColorEngineRgbw;
+    float _ice_white_mixer_threshold = 0.20f;
+    float _ice_white_led_intensity = 1.8f;
+    linalg::aliases::float3 _ice_white_temperatur{ 1.0f, 1.0f, 1.0f };
+    LedString::ColorOrder _colorOrder = LedString::ColorOrder::ORDER_RGB;
+    std::vector<uint16_t> _rgbw16Buffer;
     std::array<uint8_t, 1472> _udpPacket{};
     std::array<Datagram, 200> packets{};
     void setLedCount(int count) { _ledCount = count; _ledRGBCount = count * sizeof(ColorRgb); }
@@ -67,6 +97,7 @@ public:
     }
     int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
     int writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors);
+    int writeDdpRgbw64(const std::vector<linalg::aliases::float3>& colors);
     int writeFiniteColors(const std::vector<ColorRgb>& colors);
 };
 ''' + method + r'''
@@ -195,6 +226,34 @@ int main() {
         }
         require(byteOff == count * 6u);
     }
+    // Verify DDP 16-bit RGBW64 framing (dataType 0x1C), 180-LED chunking (165 LEDs in 1 UDP packet), and big-endian encoding
+    for (unsigned count : {1u, 165u, 180u, 181u, 400u}) {
+        std::vector<linalg::aliases::float3> f(count, linalg::aliases::float3{0.8f, 0.8f, 0.8f});
+        sender._useDdp = true; sender._ddpSequenceNum = 14; sender.packetCount = 0; sender.result = 0;
+        sender.writeDdpRgbw64(f);
+        require(sender.packetCount == (count + 179u) / 180u);
+        unsigned byteOff = 0;
+        for (unsigned p = 0; p < sender.packetCount; ++p) {
+            auto& pkt = sender.packets[p];
+            bool isLast = (p + 1 == sender.packetCount);
+            require(pkt.data[0] == (isLast ? 0x41 : 0x40));
+            require(pkt.data[1] == 15);
+            require(pkt.data[2] == 0x1C);
+            require(pkt.data[3] == 0x01);
+            uint32_t hdrOff = (uint32_t(pkt.data[4])<<24)|(uint32_t(pkt.data[5])<<16)|(uint32_t(pkt.data[6])<<8)|pkt.data[7];
+            uint16_t hdrLen = (uint16_t(pkt.data[8])<<8)|pkt.data[9];
+            require(hdrOff == byteOff && hdrLen == pkt.size - 10 && hdrLen % 8 == 0);
+            if (p == 0) {
+                uint16_t w0 = (uint16_t(pkt.data[16])<<8)|pkt.data[17];
+                require(w0 > 10000);
+            }
+            byteOff += hdrLen;
+        }
+        require(byteOff == count * 8u);
+    }
+    // Warm up _rgbw16Buffer before zero-allocation steady-state check
+    sender.packetCount = 0;
+    sender.writeDdpRgbw64(skFloat);
     allocations = 0; tracking = true;
     for (unsigned i = 0; i < 1000; ++i) {
         sender.packetCount = 0;
@@ -205,6 +264,8 @@ int main() {
         sender.writeRawChannels(skRgbw.data(), 165, true);
         sender.packetCount = 0;
         sender.writeDdpRgb48(skFloat);
+        sender.packetCount = 0;
+        sender.writeDdpRgbw64(skFloat);
     }
     tracking = false;
     std::cout << "{\"checks\":" << checks << ",\"steady166FrameAllocationsPer1000\":" << allocations << "}\n";

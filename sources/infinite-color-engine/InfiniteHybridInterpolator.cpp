@@ -69,6 +69,15 @@ void InfiniteHybridInterpolator::setSceneCutBoost(float boost)
 	_sceneCutBoost = std::clamp(boost, 0.0f, 1.0f);
 }
 
+void InfiniteHybridInterpolator::setPerceptualSpace(bool enabled)
+{
+	if (_perceptualSpace != enabled)
+	{
+		_perceptualSpace = enabled;
+		resetState();
+	}
+}
+
 void InfiniteHybridInterpolator::resetToColors(std::vector<float3> colors, float startTimeMs)
 {
 	_currentColorsYUV.clear();
@@ -88,11 +97,17 @@ void InfiniteHybridInterpolator::setTargetColors(std::vector<float3>&& new_rgb_t
 
 	startTimeMs -= delta;
 
-	// convert incoming RGB to YUV
+	// convert incoming sRGB to perceptual OKLab (or legacy BT.709 YUV)
 	_targetColorsRGB = new_rgb_to_yuv_targets;
-	for (auto it_newTargetColorsYUV = new_rgb_to_yuv_targets.begin(); it_newTargetColorsYUV != new_rgb_to_yuv_targets.end(); ++it_newTargetColorsYUV)
+	if (_perceptualSpace)
 	{
-		*it_newTargetColorsYUV = ColorSpaceMath::rgb_to_bt709(*it_newTargetColorsYUV);
+		for (auto& c : new_rgb_to_yuv_targets)
+			c = ColorSpaceMath::srgb_to_oklab(c);
+	}
+	else
+	{
+		for (auto& c : new_rgb_to_yuv_targets)
+			c = ColorSpaceMath::rgb_to_bt709(c);
 	}
 
 	if (_currentColorsYUV.size() != new_rgb_to_yuv_targets.size() || _targetColorsYUV.size() != new_rgb_to_yuv_targets.size())
@@ -169,10 +184,14 @@ void InfiniteHybridInterpolator::updateCurrentColors(long long currentTimeMs, fl
 	const float subDtSec = (dt / static_cast<float>(substeps)) * 0.001f;
 	const float subMaxLum = (_maxLuminanceChangePerStep > 0.f) ? (_maxLuminanceChangePerStep / static_cast<float>(substeps)) : 0.f;
 
+	const float minL = (_perceptualSpace && minBrightness > 0.0f)
+		? ColorSpaceMath::srgb_to_oklab(float3{ minBrightness, minBrightness, minBrightness }).x
+		: minBrightness;
+
 	auto computeChannelVec = [&](float3& cur, const float3& tgt, float3& vel) -> bool {
 		constexpr float FINISH_COMPONENT_THRESHOLD = 0.0013732906f / 10.f;
 		constexpr float VELOCITY_THRESHOLD = 0.0005f;
-		const float3 minLimits{ minBrightness, -0.5f, -0.5f };
+		const float3 minLimits{ minL, -0.5f, -0.5f };
 		constexpr float3 maxLimits{ 1.0f, 0.5f, 0.5f };
 
 		for (int s = 0; s < substeps; ++s)
@@ -236,12 +255,24 @@ SharedOutputColors InfiniteHybridInterpolator::getCurrentColors(float minBrightn
 		else
 		{
 			std::vector<linalg::aliases::float3> tmp(_currentColorsYUV.size());
-			std::transform(
-				_currentColorsYUV.begin(),
-				_currentColorsYUV.end(),
-				tmp.begin(),
-				[minBrightness](const auto& yuv) { return linalg::clamp(ColorSpaceMath::bt709_to_rgb(yuv), minBrightness, 1.0f); }
-			);
+			if (_perceptualSpace)
+			{
+				std::transform(
+					_currentColorsYUV.begin(),
+					_currentColorsYUV.end(),
+					tmp.begin(),
+					[minBrightness](const auto& lab) { return linalg::clamp(ColorSpaceMath::oklab_to_srgb(lab), minBrightness, 1.0f); }
+				);
+			}
+			else
+			{
+				std::transform(
+					_currentColorsYUV.begin(),
+					_currentColorsYUV.end(),
+					tmp.begin(),
+					[minBrightness](const auto& yuv) { return linalg::clamp(ColorSpaceMath::bt709_to_rgb(yuv), minBrightness, 1.0f); }
+				);
+			}
 			_currentColorsRGB = std::move(tmp);
 		}
 	}

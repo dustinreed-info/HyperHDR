@@ -29,6 +29,7 @@ private:
 	QString getOnOffRequest(bool isOn) const;
 	int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
 	int writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors);
+	int writeDdpRgbw64(const std::vector<linalg::aliases::float3>& colors);
 	std::unique_ptr<ProviderRestApi> _restApi;
 
 	QString _hostname;
@@ -47,6 +48,7 @@ private:
 	float _ice_white_mixer_threshold;
 	float _ice_white_led_intensity;
 	std::vector<uint8_t> _rgbwBuffer;
+	std::vector<uint16_t> _rgbw16Buffer;
 	uint8_t _ddpSequenceNum;
 
 	// ProviderUdp copies each datagram synchronously, so this storage can be reused.

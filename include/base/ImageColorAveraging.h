@@ -26,6 +26,22 @@ namespace hyperhdr
 			const bool sparseProcessing,
 			const unsigned width,
 			const unsigned height,
+			const unsigned topBorder,
+			const unsigned bottomBorder,
+			const unsigned leftBorder,
+			const unsigned rightBorder,
+			const quint8 instanceIndex,
+			const std::vector<LedString::Led>& leds,
+			const bool subtitleFilter = false,
+			const float edgeGradient = 0.0f,
+			const float chromaWeight = 0.0f);
+
+		ImageColorAveraging(
+			const LoggerName& _log,
+			const int mappingType,
+			const bool sparseProcessing,
+			const unsigned width,
+			const unsigned height,
 			const unsigned horizontalBorder,
 			const unsigned verticalBorder,
 			const quint8 instanceIndex,
@@ -39,6 +55,10 @@ namespace hyperhdr
 
 		unsigned horizontalBorder() const;
 		unsigned verticalBorder() const;
+		unsigned topBorder() const;
+		unsigned bottomBorder() const;
+		unsigned leftBorder() const;
+		unsigned rightBorder() const;
 
 		void process(std::vector<linalg::aliases::float3>& ledColors, const Image<ColorRgb>& image);
 
@@ -49,8 +69,10 @@ namespace hyperhdr
 		const unsigned _width;
 		const unsigned _height;
 		const bool	_sparseProcessing;
-		const unsigned _horizontalBorder;
-		const unsigned _verticalBorder;
+		const unsigned _topBorder;
+		const unsigned _bottomBorder;
+		const unsigned _leftBorder;
+		const unsigned _rightBorder;
 		int _mappingType;
 		const bool _subtitleFilter;
 		const float _edgeGradient;

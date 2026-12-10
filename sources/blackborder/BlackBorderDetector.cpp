@@ -32,60 +32,79 @@ bool BlackBorder::operator== (const BlackBorder& other) const
 		return other.unknown;
 	}
 
-	return (other.unknown == false) && (horizontalSize == other.horizontalSize) && (verticalSize == other.verticalSize);
+	return (other.unknown == false)
+		&& (effectiveTop() == other.effectiveTop())
+		&& (effectiveBottom() == other.effectiveBottom())
+		&& (effectiveLeft() == other.effectiveLeft())
+		&& (effectiveRight() == other.effectiveRight());
 }
 
 BlackBorder BlackBorderDetector::process(const Image<ColorRgb>& image) const
 {
-	// test centre and 33%, 66% of width/height
-	// 33 and 66 will check left and top
-	// centre will check right and bottom sides
-	int width = image.width();
-	int height = image.height();
-	int width33percent = width / 3;
-	int height33percent = height / 3;
-	int width66percent = width33percent * 2;
-	int height66percent = height33percent * 2;
-	int xCenter = width / 2;
-	int yCenter = height / 2;
+	const int width = image.width();
+	const int height = image.height();
+	if (width < 3 || height < 3)
+		return BlackBorder{ true, -1, -1 };
 
+	const int width33 = width / 3;
+	const int height33 = height / 3;
+	const int x25 = width / 4;
+	const int x50 = width / 2;
+	const int x75 = x25 * 3;
+	const int y25 = height / 4;
+	const int y50 = height / 2;
+	const int y75 = y25 * 3;
+	const int lastX = width - 1;
+	const int lastY = height - 1;
 
-	int firstNonBlackXPixelIndex = -1;
-	int firstNonBlackYPixelIndex = -1;
-
-	width--; // remove 1 pixel to get end pixel index
-	height--;
-
-	// find first X pixel of the image
-	for (int x = 0; x < width33percent; ++x)
+	int leftBorder = -1;
+	for (int x = 0; x < width33; ++x)
 	{
-		if (!isBlack(image((width - x), yCenter))
-			|| !isBlack(image(x, height33percent))
-			|| !isBlack(image(x, height66percent)))
+		if (!isBlack(image(x, y25)) || !isBlack(image(x, y50)) || !isBlack(image(x, y75)))
 		{
-			firstNonBlackXPixelIndex = x;
+			leftBorder = x;
 			break;
 		}
 	}
 
-	// find first Y pixel of the image
-	for (int y = 0; y < height33percent; ++y)
+	int rightBorder = -1;
+	for (int x = 0; x < width33; ++x)
 	{
-		if (!isBlack(image(xCenter, (height - y)))
-			|| !isBlack(image(width33percent, y))
-			|| !isBlack(image(width66percent, y)))
+		if (!isBlack(image(lastX - x, y25)) || !isBlack(image(lastX - x, y50)) || !isBlack(image(lastX - x, y75)))
 		{
-			firstNonBlackYPixelIndex = y;
+			rightBorder = x;
 			break;
 		}
 	}
 
-	// Construct result
+	int topBorder = -1;
+	for (int y = 0; y < height33; ++y)
+	{
+		if (!isBlack(image(x25, y)) || !isBlack(image(x50, y)) || !isBlack(image(x75, y)))
+		{
+			topBorder = y;
+			break;
+		}
+	}
+
+	int bottomBorder = -1;
+	for (int y = 0; y < height33; ++y)
+	{
+		if (!isBlack(image(x25, lastY - y)) || !isBlack(image(x50, lastY - y)) || !isBlack(image(x75, lastY - y)))
+		{
+			bottomBorder = y;
+			break;
+		}
+	}
+
 	BlackBorder detectedBorder{};
-
-	detectedBorder.unknown = firstNonBlackXPixelIndex == -1 || firstNonBlackYPixelIndex == -1;
-	detectedBorder.horizontalSize = firstNonBlackYPixelIndex;
-	detectedBorder.verticalSize = firstNonBlackXPixelIndex;
+	detectedBorder.unknown = (leftBorder == -1 || rightBorder == -1 || topBorder == -1 || bottomBorder == -1);
+	detectedBorder.topSize = topBorder;
+	detectedBorder.bottomSize = bottomBorder;
+	detectedBorder.leftSize = leftBorder;
+	detectedBorder.rightSize = rightBorder;
+	detectedBorder.horizontalSize = detectedBorder.unknown ? -1 : std::min(topBorder, bottomBorder);
+	detectedBorder.verticalSize = detectedBorder.unknown ? -1 : std::min(leftBorder, rightBorder);
 
 	return detectedBorder;
 }
@@ -153,40 +172,48 @@ BlackBorder BlackBorderDetector::process_classic(const Image<ColorRgb>& image) c
 /// letterbox detection mode (5lines top-bottom only detection)
 BlackBorder BlackBorderDetector::process_letterbox(const Image<ColorRgb>& image) const
 {
-	// test center and 25%, 75% of width
-	// 25 and 75 will check both top and bottom
-	// center will only check top (minimise false detection of captions)
-	int width = image.width();
-	int height = image.height();
-	int width25percent = width / 4;
-	int height33percent = height / 3;
-	int width75percent = width25percent * 3;
-	int xCenter = width / 2;
+	// Measure top (25%, 50%, 75%) and bottom (25%, 75% to avoid centered captions) independently.
+	const int width = image.width();
+	const int height = image.height();
+	if (width < 3 || height < 3)
+		return BlackBorder{ true, -1, 0 };
 
+	const int width25percent = width / 4;
+	const int height33percent = height / 3;
+	const int width75percent = width25percent * 3;
+	const int xCenter = width / 2;
+	const int lastY = height - 1;
 
-	int firstNonBlackYPixelIndex = -1;
-
-	height--; // remove 1 pixel to get end pixel index
-
-	// find first Y pixel of the image
+	int topBorder = -1;
 	for (int y = 0; y < height33percent; ++y)
 	{
 		if (!isBlack(image(xCenter, y))
 			|| !isBlack(image(width25percent, y))
-			|| !isBlack(image(width75percent, y))
-			|| !isBlack(image(width25percent, (height - y)))
-			|| !isBlack(image(width75percent, (height - y))))
+			|| !isBlack(image(width75percent, y)))
 		{
-			firstNonBlackYPixelIndex = y;
+			topBorder = y;
 			break;
 		}
 	}
 
-	// Construct result
-	BlackBorder detectedBorder{};
+	int bottomBorder = -1;
+	for (int y = 0; y < height33percent; ++y)
+	{
+		if (!isBlack(image(width25percent, lastY - y))
+			|| !isBlack(image(width75percent, lastY - y)))
+		{
+			bottomBorder = y;
+			break;
+		}
+	}
 
-	detectedBorder.unknown = firstNonBlackYPixelIndex == -1;
-	detectedBorder.horizontalSize = firstNonBlackYPixelIndex;
+	BlackBorder detectedBorder{};
+	detectedBorder.unknown = (topBorder == -1 || bottomBorder == -1);
+	detectedBorder.topSize = topBorder;
+	detectedBorder.bottomSize = bottomBorder;
+	detectedBorder.leftSize = 0;
+	detectedBorder.rightSize = 0;
+	detectedBorder.horizontalSize = detectedBorder.unknown ? -1 : std::min(topBorder, bottomBorder);
 	detectedBorder.verticalSize = 0;
 
 	return detectedBorder;
@@ -246,26 +273,34 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 	if (firstNonBlackY == -1)
 		return unknownBorder;
 
-	// Also detect 4:3 pillarbox side bars across mid-frame rows (25%, 50%, 75%)
-	// so classic TV and retro content lights the left and right edges too.
+	// Also detect 4:3 pillarbox side bars independently across mid-frame rows (25%, 50%, 75%)
+	// so classic TV, retro content, and asymmetric UI sidebars light both edges accurately.
 	const unsigned lastCol = image.width() - 1;
 	const unsigned y25 = image.height() / 4;
 	const unsigned y50 = image.height() / 2;
 	const unsigned y75 = (image.height() * 3) / 4;
-	int firstNonBlackX = -1;
+	int leftBorder = -1;
 	for (unsigned x = 0; x < image.width() / 3; ++x)
 	{
-		if (!isBlack(image(x, y25)) || !isBlack(image(x, y50)) || !isBlack(image(x, y75))
-			|| !isBlack(image(lastCol - x, y25)) || !isBlack(image(lastCol - x, y50)) || !isBlack(image(lastCol - x, y75)))
+		if (!isBlack(image(x, y25)) || !isBlack(image(x, y50)) || !isBlack(image(x, y75)))
 		{
-			firstNonBlackX = int(x);
+			leftBorder = int(x);
 			break;
 		}
 	}
-	if (firstNonBlackX == -1)
+	int rightBorder = -1;
+	for (unsigned x = 0; x < image.width() / 3; ++x)
+	{
+		if (!isBlack(image(lastCol - x, y25)) || !isBlack(image(lastCol - x, y50)) || !isBlack(image(lastCol - x, y75)))
+		{
+			rightBorder = int(x);
+			break;
+		}
+	}
+	if (leftBorder == -1 || rightBorder == -1)
 		return unknownBorder;
 
-	return { false, firstNonBlackY, firstNonBlackX };
+	return BlackBorder{ false, firstNonBlackY, std::min(leftBorder, rightBorder), firstNonBlackY, firstNonBlackY, leftBorder, rightBorder };
 }
 
 ///

@@ -59,6 +59,15 @@ void InfiniteExponentialInterpolator::setSceneCutBoost(float boost)
 	_sceneCutBoost = std::clamp(boost, 0.0f, 1.0f);
 }
 
+void InfiniteExponentialInterpolator::setPerceptualSpace(bool enabled)
+{
+	if (_perceptualSpace != enabled)
+	{
+		_perceptualSpace = enabled;
+		resetState();
+	}
+}
+
 void InfiniteExponentialInterpolator::resetToColors(std::vector<float3>&& colors, float startTimeMs)
 {
 	_currentColorsRGB.clear();
@@ -73,6 +82,13 @@ void InfiniteExponentialInterpolator::setTargetColors(std::vector<float3>&& new_
 	if (debug)
 	{
 		printf(" | time: %.0f | tau: %.0f |\n", _initialDuration, _tau);
+	}
+
+	_exactTargetRGB = new_rgb_targets;
+	if (_perceptualSpace)
+	{
+		for (auto& c : new_rgb_targets)
+			c = ColorSpaceMath::srgb_to_oklab(c);
 	}
 
 	if (_currentColorsRGB.size() != new_rgb_targets.size() || _targetColorsRGB.size() != new_rgb_targets.size())
@@ -91,18 +107,28 @@ void InfiniteExponentialInterpolator::setTargetColors(std::vector<float3>&& new_
 			float sumJump = 0.0f;
 			float oldLumSum = 0.0f;
 			float newLumSum = 0.0f;
+			const float jumpThresh = _perceptualSpace ? 0.22f : 0.45f;
+			const float avgJumpThresh = _perceptualSpace ? 0.20f : 0.40f;
 			for (size_t i = 0; i < n; ++i)
 			{
 				const float3 d = linalg::abs(new_rgb_targets[i] - _targetColorsRGB[i]);
 				const float jump = d.x + d.y + d.z;
-				if (jump >= 0.45f)
+				if (jump >= jumpThresh)
 					++bigJumpCount;
 				sumJump += jump;
-				oldLumSum += 0.2126f * _targetColorsRGB[i].x + 0.7152f * _targetColorsRGB[i].y + 0.0722f * _targetColorsRGB[i].z;
-				newLumSum += 0.2126f * new_rgb_targets[i].x + 0.7152f * new_rgb_targets[i].y + 0.0722f * new_rgb_targets[i].z;
+				if (_perceptualSpace)
+				{
+					oldLumSum += _targetColorsRGB[i].x;
+					newLumSum += new_rgb_targets[i].x;
+				}
+				else
+				{
+					oldLumSum += 0.2126f * _targetColorsRGB[i].x + 0.7152f * _targetColorsRGB[i].y + 0.0722f * _targetColorsRGB[i].z;
+					newLumSum += 0.2126f * new_rgb_targets[i].x + 0.7152f * new_rgb_targets[i].y + 0.0722f * new_rgb_targets[i].z;
+				}
 			}
 			const float invN = 1.0f / static_cast<float>(n);
-			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= 0.40f)
+			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= avgJumpThresh)
 			{
 				const bool cutToDark = (oldLumSum * invN > 0.25f) && (newLumSum * invN < 0.06f);
 				const float snap = std::clamp((cutToDark ? 0.70f : 0.55f) * _sceneCutBoost, 0.0f, 0.90f);
@@ -119,6 +145,7 @@ void InfiniteExponentialInterpolator::setTargetColors(std::vector<float3>&& new_
 
 	_startAnimationTimeMs = startTimeMs;
 	_targetTime = startTimeMs + _initialDuration;
+	_cachedOutputRGB.reset();
 }
 
 void InfiniteExponentialInterpolator::resetState() {
@@ -126,6 +153,8 @@ void InfiniteExponentialInterpolator::resetState() {
 	_lastUpdate = 0;
 	_currentColorsRGB.clear();
 	_targetColorsRGB.clear();
+	_exactTargetRGB.clear();
+	_cachedOutputRGB.reset();
 }
 
 void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeMs, float /*minBrightness*/)
@@ -169,9 +198,11 @@ void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeM
 				(val < limits[2]) ? 1 :         // limitMax (60)     => używa kMid
 				0;                              // powyżej limitMax  => używa kMin
 
+			const float3 minLimits = _perceptualSpace ? float3{ 0.0f, -0.5f, -0.5f } : float3{ 0.0f, 0.0f, 0.0f };
+			const float3 maxLimits = _perceptualSpace ? float3{ 1.0f,  0.5f,  0.5f } : float3{ 1.0f, 1.0f, 1.0f };
 			for (int i = 0; i < 3; ++i)
 			{
-				cur[i] = std::clamp(cur[i] + aspectK[idx] * diff[i], 0.f, 1.0f);
+				cur[i] = std::clamp(cur[i] + aspectK[idx] * diff[i], minLimits[i], maxLimits[i]);
 			}
 			return true;
 		}
@@ -188,12 +219,39 @@ void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeM
 			_isAnimationComplete = false;
 		}
 	}
+
+	_cachedOutputRGB.reset();
 }
 
 
-SharedOutputColors InfiniteExponentialInterpolator::getCurrentColors(float /*minBrightness*/)
+SharedOutputColors InfiniteExponentialInterpolator::getCurrentColors(float minBrightness)
 {
-	return std::make_shared<std::vector<linalg::vec<float, 3>>>(_currentColorsRGB);
+	if (!_perceptualSpace)
+	{
+		return std::make_shared<std::vector<linalg::vec<float, 3>>>(_currentColorsRGB);
+	}
+
+	if (!_cachedOutputRGB.has_value())
+	{
+		if (_isAnimationComplete && _exactTargetRGB.size() == _currentColorsRGB.size())
+		{
+			_cachedOutputRGB = _exactTargetRGB;
+		}
+		else
+		{
+			std::vector<float3> tmp(_currentColorsRGB.size());
+			std::transform(
+				_currentColorsRGB.begin(),
+				_currentColorsRGB.end(),
+				tmp.begin(),
+				[minBrightness](const float3& lab) {
+					return linalg::clamp(ColorSpaceMath::oklab_to_srgb(lab), minBrightness, 1.0f);
+				}
+			);
+			_cachedOutputRGB = std::move(tmp);
+		}
+	}
+	return std::make_shared<std::vector<linalg::vec<float, 3>>>(_cachedOutputRGB.value());
 }
 
 void InfiniteExponentialInterpolator::test()
