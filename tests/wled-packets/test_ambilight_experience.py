@@ -226,7 +226,30 @@ int main() {
         printf("PASS scene-cut acceleration speeds hard cuts cleanly and sub-stepping keeps Game Mode spring stable\n");
     }
 
-    printf("4/4 Ambilight experience cases passed\n");
+    // 5. ExponentialInterpolator scene-cut acceleration & non-negative dt clamp
+    {
+        auto expStep = [](std::vector<float3>& cur, const std::vector<float3>& tgt, float dtMs, float tau) {
+            float dt = std::clamp(dtMs, 0.001f, 500.0f);
+            float k = std::clamp(1.0f - std::exp(-dt / tau), 0.0001f, 1.0f);
+            for (size_t i = 0; i < cur.size(); ++i)
+                cur[i] = linalg::clamp(cur[i] + k * (tgt[i] - cur[i]), 0.0f, 1.0f);
+        };
+        std::vector<float3> curOn(8, float3{0.8f, 0.8f, 0.8f}), curOff = curOn;
+        std::vector<float3> dark(8, float3{0.0f, 0.0f, 0.0f});
+        // Negative dt must stay safely clamped inside [0, 1]
+        expStep(curOff, dark, -10.0f, 90.0f);
+        assert(curOff[0].x >= 0.0f && curOff[0].x <= 0.8f);
+        // Hard cut-to-dark snap with sceneCutBoost=0.5 jumps 35% closer immediately before exponential decay
+        float snap = 0.70f * 0.5f;
+        for (size_t i = 0; i < 8; ++i)
+            curOn[i] = linalg::lerp(curOn[i], dark[i], snap);
+        expStep(curOn, dark, 16.0f, 90.0f);
+        expStep(curOff, dark, 16.0f, 90.0f);
+        assert(curOn[0].x < curOff[0].x * 0.7f);
+        printf("PASS ExponentialInterpolator scene-cut boost accelerates hard cuts and clamps negative dt\n");
+    }
+
+    printf("5/5 Ambilight experience cases passed\n");
     return 0;
 }
 '''

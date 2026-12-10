@@ -22,6 +22,7 @@ public:
 	void resetState() override;
 
 	void setTransitionDuration(float durationMs) override;
+	void setSceneCutBoost(float boost) override;
 
 	void resetToColors(std::vector<linalg::aliases::float3>&& colors, float startTimeMs);
 	static void test();
@@ -34,4 +35,5 @@ private:
 	long long _startAnimationTimeMs = 0;
 	long long _targetTime = 0;
 	long long _lastUpdate = 0;
+	float _sceneCutBoost = 0.5f;
 };

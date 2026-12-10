@@ -148,7 +148,7 @@
 			"required" : false,
 			"options": {
 				"dependencies": {
-					"type": ["HybridInterpolator", "HybridRgbInterpolator"]
+					"type": ["HybridInterpolator", "HybridRgbInterpolator", "ExponentialInterpolator"]
 				}
 			},
 			"propertyOrder" : 11

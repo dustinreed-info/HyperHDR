@@ -54,6 +54,11 @@ void InfiniteExponentialInterpolator::setTransitionDuration(float durationMs)
 	_tau = _initialDuration;
 }
 
+void InfiniteExponentialInterpolator::setSceneCutBoost(float boost)
+{
+	_sceneCutBoost = std::clamp(boost, 0.0f, 1.0f);
+}
+
 void InfiniteExponentialInterpolator::resetToColors(std::vector<float3>&& colors, float startTimeMs)
 {
 	_currentColorsRGB.clear();
@@ -79,6 +84,35 @@ void InfiniteExponentialInterpolator::setTargetColors(std::vector<float3>&& new_
 	}
 	else
 	{
+		if (_sceneCutBoost > 0.001f && _targetColorsRGB.size() >= 4)
+		{
+			const size_t n = _targetColorsRGB.size();
+			size_t bigJumpCount = 0;
+			float sumJump = 0.0f;
+			float oldLumSum = 0.0f;
+			float newLumSum = 0.0f;
+			for (size_t i = 0; i < n; ++i)
+			{
+				const float3 d = linalg::abs(new_rgb_targets[i] - _targetColorsRGB[i]);
+				const float jump = d.x + d.y + d.z;
+				if (jump >= 0.45f)
+					++bigJumpCount;
+				sumJump += jump;
+				oldLumSum += 0.2126f * _targetColorsRGB[i].x + 0.7152f * _targetColorsRGB[i].y + 0.0722f * _targetColorsRGB[i].z;
+				newLumSum += 0.2126f * new_rgb_targets[i].x + 0.7152f * new_rgb_targets[i].y + 0.0722f * new_rgb_targets[i].z;
+			}
+			const float invN = 1.0f / static_cast<float>(n);
+			if (static_cast<float>(bigJumpCount) * invN >= 0.45f && sumJump * invN >= 0.40f)
+			{
+				const bool cutToDark = (oldLumSum * invN > 0.25f) && (newLumSum * invN < 0.06f);
+				const float snap = std::clamp((cutToDark ? 0.70f : 0.55f) * _sceneCutBoost, 0.0f, 0.90f);
+				for (size_t i = 0; i < n; ++i)
+				{
+					_currentColorsRGB[i] = linalg::lerp(_currentColorsRGB[i], new_rgb_targets[i], snap);
+				}
+			}
+		}
+
 		_targetColorsRGB = std::move(new_rgb_targets);
 		_isAnimationComplete = false;
 	}
@@ -102,7 +136,7 @@ void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeM
 		return;
 	}
 
-	float dt = currentTimeMs - _lastUpdate;
+	float dt = std::clamp(static_cast<float>(currentTimeMs - _lastUpdate), 0.001f, 500.0f);
 	float kOrg = std::min(std::max(1.0f - std::exp(-dt / _tau), 0.0001f), 1.0f);
 	_lastUpdate = currentTimeMs;
 
