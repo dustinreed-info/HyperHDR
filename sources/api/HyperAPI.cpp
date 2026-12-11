@@ -1189,7 +1189,7 @@ void HyperAPI::sendImage()
 	int timeLimit = (_liveImage.width() > 1280) ? 60 : 30;
 
 	if ((_liveImage.width() <= 1 || _liveImage.height() <= 1) ||
-		(_lastSentImage + timeLimit > _currentTime && _lastSentImage + 100 < _currentTime))
+		(_currentTime >= _lastSentImage && (_currentTime - _lastSentImage) < timeLimit))
 	{
 		return;
 	}
