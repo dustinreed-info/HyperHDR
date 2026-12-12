@@ -25,6 +25,7 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
         return {open:()=>{ this.width(550).height(450).show(); opts.opened(); }};
       };
       window.getStorage = () => null;
+      window.setStorage = (key, value) => { window.stored = [key, value]; };
       window.setClassByBool = () => {};
       window.requestLedColorsStart = (rgbw, sampling) => { window.wantSampling = sampling; window.ledStreamActive = true; window.wantOutput = rgbw; };
       window.requestLedImageStart = () => window.imageStreamActive = true;
@@ -96,6 +97,82 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     assert.equal(await page.evaluate(()=>labels.at(-1)), 'Waiting for video samples');
     await page.selectOption('#leds_stage','input');
     assert.equal(await page.evaluate(()=>wantSampling),false);
+    // Capture the actual composited pixel. Reading the canvas alone would miss
+    // both a broken filter and accidentally applying the lift to ICE output.
+    const shownPixel = async () => {
+      const png = await page.locator('#image_preview_canv').screenshot();
+      return page.evaluate(async data => {
+        const image = await createImageBitmap(new Blob([new Uint8Array(data)], {type:'image/png'}));
+        const c = document.createElement('canvas').getContext('2d');
+        c.drawImage(image,100,100,1,1,0,0,1,1);
+        return Array.from(c.getImageData(0,0,1,1).data).slice(0,3);
+      }, [...png]);
+    };
+    const lift = page.locator('#leds_brighter');
+    const switchLight = () => lift.evaluate(el => el.click());
+    const snapshot = () => page.evaluate(()=>document.getElementById('image_preview_canv').toDataURL());
+    const original = await snapshot();
+    const amber = {leds:[230,152,0]};
+    await feed(amber);
+    const brighter = await shownPixel();
+    await switchLight();
+    const raw = await shownPixel();
+    assert.ok(brighter[1] > raw[1]+6 && brighter[2]===0);
+    assert.deepEqual(await page.evaluate(()=>stored), ['ledsim_brighter','false']);
+    assert.equal(await snapshot(), original);
+    await switchLight();
+    assert.equal(await lift.getAttribute('aria-pressed'), 'true');
+    await page.selectOption('#leds_stage','output');
+    await feed(ice);
+    assert.deepEqual(await shownPixel(),ice.leds);
+    await page.selectOption('#leds_stage','input');
+    // Render a known native frame and inspect the two canvases independently.
+    // A single LED fills the applied picture, with transparent bars on all sides.
+    const image = async (w,h) => {
+      await page.evaluate(async ([w,h])=>{
+        const tile = document.createElement('canvas');
+        tile.width=w; tile.height=h;
+        const blob = await new Promise(resolve => tile.toBlob(resolve));
+        $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:blob});
+      },[w,h]);
+      await page.waitForFunction(()=>urls.size===0);
+      const [bg,fg]=await page.evaluate(()=>['image','leds'].map(key=>{
+        const c=document.getElementById(key+'_preview_canv');
+        return [c.width,c.height,c.offsetLeft,c.offsetTop,c.parentNode.offsetWidth,c.parentNode.offsetHeight];
+      }));
+      assert.deepEqual(bg,fg);
+      assert.ok(Math.abs(bg[0]/bg[1]-w/h)<.01);
+      assert.ok(Math.abs(2*bg[2]+bg[0]-bg[4])<=1 && Math.abs(2*bg[3]+bg[1]-bg[5])<=1);
+    };
+    const alpha = (x,y) => page.evaluate(([x,y])=>{
+      const canvas=document.getElementById('leds_preview_canv');
+      return canvas.getContext('2d').getImageData(x*canvas.width,y*canvas.height,1,1).data[3];
+    },[x,y]);
+    await image(384,216);
+    const crop={width:384,height:216,applied:[4,4,57,56]};
+    await feed({leds:ice.leds,crop});
+    assert.equal(await alpha(.14,.5),0);
+    assert.ok(await alpha(.16,.5)>0);
+    assert.equal(await alpha(.87,.5),0);
+    for(const key of ['output','white']){
+      await page.selectOption('#leds_stage',key);
+      await feed({...ice,crop});
+      assert.equal(await alpha(.13,.5),0);
+      assert.equal(await alpha(.85,.5),255);
+      await feed({...ice,crop:{...crop,applied:[27,9,0,0]}});
+      assert.equal(await alpha(.5,.1),0);
+      assert.equal(await alpha(.5,.92),255);
+      assert.equal(await alpha(.5,.98),0);
+    }
+    await page.selectOption('#leds_stage','input');
+    await feed({leds:ice.leds});
+    assert.ok(await alpha(.07,.5)>0);
+    await image(320,240);
+    await feed({leds:ice.leds,crop:{...crop,applied:[0,0,0,0]}});
+    assert.ok(await alpha(.07,.5)>0);
+    await image(384,216);
+    await feed({leds:ice.leds,crop});
+    assert.equal(await alpha(.07,.5),0);
     await page.evaluate(()=>{
       for(let i=0;i<10;++i)
         $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:new Blob(['invalid'])});
@@ -108,6 +185,6 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     });
     assert.equal(await page.evaluate(()=>urls.size),0);
     assert.deepEqual(errors, []);
-    console.log('Live preview passed: input, mixed output, white, sampling, RGB probe, concurrent replies, missing and late samples, decode failures and stop');
+    console.log('Live preview passed: display-only brightness, input, mixed output, white, sampling, RGB probe, concurrent replies, missing and late samples, decode failures and stop');
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

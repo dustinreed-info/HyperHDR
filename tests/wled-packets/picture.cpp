@@ -38,6 +38,34 @@ static void testWarmColors()
 				}
 		}
 
+	// Cover both extremes of the green ramp and the current calibration.
+	for (const auto settings : {float3{0.f, .5f, .1f}, float3{.5f, 0.f, .1f},
+		float3{0.f, 0.f, .1f}, float3{.45f, .30f, .06f}})
+	{
+		const WarmColorAdjustment base(settings.x, settings.y);
+		const WarmColorAdjustment adjusted(settings.x, settings.y, settings.z);
+		for (int red = 0; red <= 255; red += 5)
+			for (int blue = 0; blue <= 255; blue += 5)
+			{
+				float last = -1.f;
+				for (int green = 0; green <= 255; ++green)
+				{
+					auto expected = float3{float(red), float(green), float(blue)} / 255.f;
+					auto actual = expected;
+					base.apply(expected);
+					adjusted.apply(actual);
+					assert(actual.x == expected.x && actual.z == expected.z);
+					assert(actual.y >= last && actual.y >= expected.y && actual.y <= 1.f);
+					assert(linalg::minelem(actual) == linalg::minelem(expected));
+					const int g = green - blue, r = red - blue;
+					if (3*g <= r || 4*g >= 3*r)
+						assert(std::abs(actual.y - expected.y) < 1e-6f);
+					else if (2*g == r)
+						assert(std::abs(actual.y - expected.y - settings.z * g / 255.f) < 1e-6f);
+					last = actual.y;
+				}
+			}
+	}
 	const WarmColorAdjustment trim(.45f, .25f);
 	for (auto input : {float3{118,0,40}, float3{53,0,120}, float3{0,120,104}, float3{115,115,115}})
 	{

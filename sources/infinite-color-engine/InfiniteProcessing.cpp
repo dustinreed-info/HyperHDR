@@ -154,7 +154,8 @@ void InfiniteProcessing::updateCurrentConfig(const QJsonObject& config)
 
 	_warmColors = WarmColorAdjustment(
 		static_cast<float>(config["orangeGreenReduction"].toDouble(0.0)),
-		static_cast<float>(config["yellowGreenReduction"].toDouble(0.0)));
+		static_cast<float>(config["yellowGreenReduction"].toDouble(0.0)),
+		static_cast<float>(config["amberGreenBoost"].toDouble(0.0)));
 
 	float minimalBacklight = config["backlightThreshold"].toDouble(0);
 	auto coloredBacklight = config["backlightColored"].toBool(true);

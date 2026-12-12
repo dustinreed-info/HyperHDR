@@ -68,6 +68,7 @@ private:
 	QTimer* _ledStreamTimer;
 	bool _rgbwPreview = false;
 	bool _samplingPreview = false;
+	void addPreviewGeometry(QJsonObject& result);
 
 	/// led stream refresh interval
 	qint64 _colorsStreamingInterval;

@@ -351,6 +351,17 @@
 				<!-- ledsimDialog -->
 				<div id="live_preview_dialog" style="display: none; z-index: 9998;">
 					<div data-role="body" style="padding: 0px;">
+						<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+							<defs>
+								<filter id="leds_midtone_lift" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+									<feComponentTransfer>
+										<feFuncR type="gamma" amplitude="1" exponent="0.88" offset="0"/>
+										<feFuncG type="gamma" amplitude="1" exponent="0.88" offset="0"/>
+										<feFuncB type="gamma" amplitude="1" exponent="0.88" offset="0"/>
+									</feComponentTransfer>
+								</filter>
+							</defs>
+						</svg>
 						<div id="leds_canvas"></div>
 					</div>
 					<div data-role="footer" style="text-align: center;">
@@ -363,6 +374,7 @@
 						<button type="button" class="btn btn-success btn-sm" id="leds_toggle"><svg data-src="svg/button_bulb.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_1">Show LEDs</span></button>
 						<button type="button" class="btn btn-danger btn-sm" id="leds_toggle_num"><svg data-src="svg/light_source_show_numbers.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_2">LEDs number</span></button>
 						<button type="button" class="btn btn-danger btn-sm" id="leds_toggle_live_video"><svg data-src="svg/button_play.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_3">Live video</span></button>
+						<button type="button" class="btn btn-success btn-sm" id="leds_brighter" aria-label="Brighter preview" aria-pressed="true" title="Brighten video and Mapped input here only. RGB readings, screenshots and LED output stay unchanged."><svg data-src="svg/sun.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span>Brighter</span></button>
 						<button type="button" class="btn btn-info btn-sm" id="leds_screenshot"><svg data-src="svg/button_download.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_4">Screenshot</span></button>
 					</div>
 				</div>

@@ -431,6 +431,18 @@
 						"minimum" : 0,
 						"maximum" : 0.5
 					},
+					"amberGreenBoost" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.01,
+						"title" : "Add green to amber LEDs",
+						"default" : 0.0,
+						"propertyOrder" : 36.25,
+						"required" : false,
+						"minimum" : 0,
+						"maximum" : 0.10
+					},
 					"yellowGreenReduction" :
 					{
 						"type" : "number",

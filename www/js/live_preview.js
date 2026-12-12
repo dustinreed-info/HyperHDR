@@ -13,11 +13,32 @@ $(document).ready(function() {
 	var leds;
 	var lC = false;
 	var twoDPaths = [];
+	let viewportWidth, viewportHeight, imageWidth, imageHeight;
+	let pathKey, ledCenters = [];
 	var lastFeedFrame = Date.now();
 	var feedTimer, pendingImage;
 	const stage = document.getElementById('leds_stage');
 
 	let probe, videoReady = false;
+	const brighter = document.getElementById('leds_brighter');
+
+	// Apply the curve at composition time. The probe and screenshot read the
+	// original canvas, and the ICE and white overlays keep their drive values.
+	function updatePreviewLight() {
+		const enabled = brighter.getAttribute('aria-pressed') === 'true';
+		const filter = enabled ? 'url(#leds_midtone_lift)' : 'none';
+		brighter.classList.toggle('btn-success', enabled);
+		brighter.classList.toggle('btn-secondary', !enabled);
+		if (imageCanvasNodeCtx) imageCanvasNodeCtx.canvas.style.filter = filter;
+		if (ledsCanvasNodeCtx) ledsCanvasNodeCtx.canvas.style.filter = stage.value === 'input' ? filter : 'none';
+	}
+
+	brighter.addEventListener('click', () => {
+		const enabled = brighter.getAttribute('aria-pressed') !== 'true';
+		brighter.setAttribute('aria-pressed', String(enabled));
+		setStorage('ledsim_brighter', String(enabled));
+		updatePreviewLight();
+	});
 
 	function outputStage() {
 		return stage.value === 'output' || stage.value === 'white';
@@ -33,6 +54,7 @@ $(document).ready(function() {
 		}
 		if (!rgbw && outputStage()) {
 			stage.value = 'input';
+			updatePreviewLight();
 			if (modalOpened && window.ledStreamActive) startColors();
 		}
 	}
@@ -45,6 +67,7 @@ $(document).ready(function() {
 	}
 
 	stage.addEventListener('change', function() {
+		updatePreviewLight();
 		if (modalOpened && window.ledStreamActive) startColors();
 	});
 	var toggleLedsNum = false;
@@ -53,15 +76,50 @@ $(document).ready(function() {
 		this.clearRect(0, 0, this.canvas.width, this.canvas.height)
 	};
 
-	function create2dPaths(){
-		twoDPaths = [];
-		for(var idx=0; idx<leds.length; idx++)
-		{
-			var led = leds[idx];
-			twoDPaths.push( build2DPath(led.hmin * canvas_width, led.vmin * canvas_height, (led.hmax-led.hmin) * canvas_width, (led.vmax-led.vmin) * canvas_height, 5) );
+	// Keep the full capture (including bars) at its native aspect ratio.
+	// Both canvases share the same origin, so pointer coordinates, the JPEG
+	// and the full-frame sample inspector use a single coordinate system.
+	function fitFrame(width, height) {
+		imageWidth = width;
+		imageHeight = height;
+		const scale = Math.min(viewportWidth / width, viewportHeight / height);
+		canvas_width = Math.max(1, Math.round(width * scale));
+		canvas_height = Math.max(1, Math.round(height * scale));
+		for (const ctx of [imageCanvasNodeCtx, ledsCanvasNodeCtx]) {
+			ctx.canvas.width = canvas_width;
+			ctx.canvas.height = canvas_height;
+			ctx.canvas.style.left = Math.floor((viewportWidth - canvas_width) / 2) + 'px';
+			ctx.canvas.style.top = Math.floor((viewportHeight - canvas_height) / 2) + 'px';
 		}
-	};
-	
+		ledsCanvasNodeCtx.strokeStyle = 'rgb(80,80,80)';
+		pathKey = null;
+	}
+
+	function create2dPaths(crop) {
+		let left = 0, top = 0, width = canvas_width, height = canvas_height;
+		if (videoReady && window.imageStreamActive && crop?.width > 0 && crop?.height > 0 &&
+			Array.isArray(crop.applied) && crop.applied.length === 4 &&
+			crop.applied.every(v => Number.isFinite(v) && v >= 0)) {
+			const [t, b, l, r] = crop.applied;
+			if (t + b < crop.height && l + r < crop.width) {
+				left = canvas_width * l / crop.width;
+				top = canvas_height * t / crop.height;
+				width = canvas_width * (crop.width - l - r) / crop.width;
+				height = canvas_height * (crop.height - t - b) / crop.height;
+			}
+		}
+		const key = [left, top, width, height].join(',');
+		if (key === pathKey) return;
+		pathKey = key;
+		ledCenters = [];
+		twoDPaths = leds.map(led => {
+			const x = left + led.hmin * width, y = top + led.vmin * height;
+			const w = (led.hmax - led.hmin) * width, h = (led.vmax - led.vmin) * height;
+			ledCenters.push([x + w / 2, y + h / 2]);
+			return build2DPath(x, y, w, h, Math.min(5, w / 2, h / 2));
+		});
+	}
+
 	function build2DPath(x, y, width, height, radius) {
 
 		if (typeof radius == 'number')
@@ -93,7 +151,8 @@ $(document).ready(function() {
 	};
 
 	function takeCareButton() {
-		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 550 : 680);
+		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 670 : 805);
+		$('#leds_brighter span').toggleClass('visually-hidden', compact);
 		const labels = ['toggleleds', 'togglelednumber', 'togglelivevideo', 'screenshot'];
 		labels.forEach((key, i) => {
 			const text = $.i18n('main_ledsim_btn_' + key);
@@ -108,6 +167,8 @@ $(document).ready(function() {
 		leds = window.serverConfig.leds;
 		configureStage();
 
+		brighter.setAttribute('aria-pressed', String(getStorage('ledsim_brighter') !== 'false'));
+		updatePreviewLight();
 		if(getStorage('ledsim_width') != null)
 		{
 			ledsim_width = getStorage('ledsim_width');
@@ -203,6 +264,7 @@ $(document).ready(function() {
 	};
 
 	function resetImage(){
+		if (videoReady) fitFrame(viewportWidth, viewportHeight);
 		videoReady = false;
 		imageCanvasNodeCtx.fillStyle = "rgb(0,0,0)"
 		imageCanvasNodeCtx.fillRect(0, 0, canvas_width, canvas_height);
@@ -301,11 +363,12 @@ $(document).ready(function() {
 		ctx.restore();
 	}
 
-	function printLedsToCanvas(colors)
+	function printLedsToCanvas(colors, crop)
 	{
 		if(!window.ledStreamActive)
 			return;
 
+		create2dPaths(crop);
 		var useColor = false;
 		var cPos = 0;
 		ledsCanvasNodeCtx.clear();
@@ -328,7 +391,7 @@ $(document).ready(function() {
 			{
 				ledsCanvasNodeCtx.fillStyle = "white";
 				ledsCanvasNodeCtx.textAlign = "center";
-				ledsCanvasNodeCtx.fillText(((led.name) ? led.name : idx), (led.hmin * canvas_width) + ( ((led.hmax-led.hmin) * canvas_width) / 2), 3 + (led.vmin * canvas_height) + ( ((led.vmax-led.vmin) * canvas_height) / 2));
+				ledsCanvasNodeCtx.fillText(((led.name) ? led.name : idx), ledCenters[idx][0], ledCenters[idx][1] + 3);
 			}
 
 			cPos += 3;
@@ -418,18 +481,18 @@ $(document).ready(function() {
 
 	function updateLedLayout()
 	{
-		canvas_height = $('#live_preview_dialog').outerHeight()-$('[data-role=footer]').outerHeight()-$('[data-role=header]').outerHeight()-20;
-		canvas_width = $('#live_preview_dialog').outerWidth()-20;
-
-		$('#leds_canvas').html("");
-		var leds_html = '<canvas id="image_preview_canv" width="'+canvas_width+'" height="'+canvas_height+'"  style="position: absolute; left: 0; top: 0; z-index: 99998;"></canvas>';
-		leds_html += '<canvas id="leds_preview_canv" width="'+canvas_width+'" height="'+canvas_height+'"  style="position: absolute; left: 0; top: 0; z-index: 99999;"></canvas>';
-
-		$('#leds_canvas').html(leds_html);
-
+		const frame = $('#live_preview_dialog');
+		viewportHeight = Math.max(1, Math.floor(frame.outerHeight() - frame.find('[data-role=footer]').outerHeight() -
+			frame.find('[data-role=header]').outerHeight() - 20));
+		viewportWidth = Math.max(1, Math.floor(frame.outerWidth() - 20));
+		$('#leds_canvas').css({width: viewportWidth, height: viewportHeight, background: 'black'})
+			.html('<canvas id="image_preview_canv" style="position:absolute;z-index:99998"></canvas>' +
+				'<canvas id="leds_preview_canv" style="position:absolute;z-index:99999"></canvas>');
 		imageCanvasNodeCtx = document.getElementById("image_preview_canv").getContext("2d");
 		ledsCanvasNodeCtx = document.getElementById("leds_preview_canv").getContext("2d");
-		ledsCanvasNodeCtx.strokeStyle = "rgb(80,80,80)";
+		videoReady = false;
+		fitFrame(viewportWidth, viewportHeight);
+		updatePreviewLight();
 		const overlay = ledsCanvasNodeCtx.canvas;
 		overlay.style.cursor = stage.value === 'sampling' ? 'crosshair' : '';
 		overlay.onpointerdown = overlay.onpointermove = e => {
@@ -437,7 +500,6 @@ $(document).ready(function() {
 				probe = {x: e.offsetX / overlay.clientWidth, y: e.offsetY / overlay.clientHeight};
 		};
 		overlay.onpointerleave = e => { if (e.pointerType === 'mouse') probe = null; };
-		create2dPaths();
 		if (stage.value === "input") printLedsToCanvas();
 		resetImage();
 	};
@@ -472,6 +534,8 @@ $(document).ready(function() {
 			pendingImage = null;
 			if (e.type !== 'load' || !modalOpened || !window.imageStreamActive) return;
 			lastFeedFrame = Date.now();
+			if (imageWidth !== image.naturalWidth || imageHeight !== image.naturalHeight)
+				fitFrame(image.naturalWidth, image.naturalHeight);
 			imageCanvasNodeCtx.drawImage(image, 0, 0, canvas_width, canvas_height);
 			videoReady = true;
 		};
@@ -499,7 +563,7 @@ $(document).ready(function() {
 				return;
 			}
 			const colors = stage.value === 'white' ? result.white.flatMap(w => [w, w, w]) : result.leds;
-			printLedsToCanvas(colors);
+			printLedsToCanvas(colors, result.crop);
 		}
 	});
 

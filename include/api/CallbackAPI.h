@@ -39,6 +39,7 @@ protected:
 	void removeSubscriptions() override;
 	void addSubscriptions() override;
 	bool subscribeFor(const QString& type, bool unsubscribe = false);
+	bool hasLiveVideo() const { return _subscribedCommands.contains(QStringLiteral("live-video")); }
 
 signals:
 	void SignalCallbackToClient(QJsonObject);

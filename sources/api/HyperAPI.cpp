@@ -887,6 +887,7 @@ void HyperAPI::handleLedColorsTimer()
 	if (_hyperhdr && BaseAPI::isAdminAuthorized())
 		SAFE_CALL_0_RET(_hyperhdr.get(), rgbwPreview, QJsonObject, preview);
 	preview["rgbw"] = true;
+	addPreviewGeometry(preview);
 	_streaming_leds_reply["result"] = preview;
 	emit SignalCallbackJsonMessage(_streaming_leds_reply);
 }
@@ -1190,6 +1191,22 @@ void HyperAPI::handleLedDeviceCommand(const QJsonObject& message, const QString&
 	}
 }
 
+// Only the sampling inspector needs the full set of per-LED bounds. When the
+// same viewer is displaying video, anchor the other overlays to the applied
+// crop, including any asymmetric borders, without polling the controller.
+void HyperAPI::addPreviewGeometry(QJsonObject& result)
+{
+	if (!_samplingPreview && !hasLiveVideo()) return;
+	QJsonObject map;
+	if (_hyperhdr && BaseAPI::isAdminAuthorized())
+		SAFE_CALL_0_RET(_hyperhdr.get(), samplingMap, QJsonObject, map);
+	if (_samplingPreview)
+		result["sampling"] = map;
+	else if (!map.isEmpty())
+		result["crop"] = QJsonObject{{"width", map.value("width")}, {"height", map.value("height")},
+			{"applied", map.value("applied")}};
+}
+
 void HyperAPI::streamLedcolorsUpdate(const QVector<ColorRgb>& ledColors)
 {
 	QJsonObject result;
@@ -1201,13 +1218,7 @@ void HyperAPI::streamLedcolorsUpdate(const QVector<ColorRgb>& ledColors)
 	}
 
 	result["leds"] = leds;
-	if (_samplingPreview)
-	{
-		QJsonObject map;
-		if (_hyperhdr && BaseAPI::isAdminAuthorized())
-			SAFE_CALL_0_RET(_hyperhdr.get(), samplingMap, QJsonObject, map);
-		result["sampling"] = map;
-	}
+	addPreviewGeometry(result);
 	_streaming_leds_reply["result"] = result;
 
 	// send the result
