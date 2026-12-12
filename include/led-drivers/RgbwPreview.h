@@ -36,6 +36,7 @@ public:
 		const auto frame = _frame;
 		const auto order = _order;
 		const auto white = _white;
+		const auto age = now - _time;
 		lock.unlock();
 
 		// Undo the wire permutation and reconstruct the estimated combined
@@ -51,7 +52,7 @@ public:
 			for (int c = 0; c < 3; ++c)
 				rgb.append(int(std::clamp(frame[i + index[c]] / 257.0f + drive * white[c], 0.0f, 255.0f) + 0.5f));
 		}
-		return {{"leds", rgb}, {"white", w}};
+		return {{"leds", rgb}, {"white", w}, {"outputAgeMs", int(age)}};
 	}
 
 private:

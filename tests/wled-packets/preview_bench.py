@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Measure the HyperHDR WebSocket stream without saving video or changing settings."""
+
+import argparse
+from contextlib import closing
+from getpass import getpass
+import hashlib
+import json
+import time
+
+
+def measure(ws, seconds, legacy):
+    start = time.monotonic() + 2
+    previous = first = last = None
+    changed = received = size = 0
+    encode, age, limits, buffers = [], [], [], []
+    while time.monotonic() < start + seconds:
+        msg = ws.recv()
+        if not msg:
+            raise RuntimeError('Preview closed')
+        now = time.monotonic()
+        if isinstance(msg, bytes):
+            digest = hashlib.blake2b(msg, digest_size=8).digest()
+            if start <= now < start + seconds:
+                received += 1
+                size += len(msg)
+                changed += previous is not None and digest != previous
+            previous = digest
+            continue
+        reply = json.loads(msg)
+        if reply.get('success') is False:
+            raise RuntimeError('Preview request refused')
+        if reply.get('command') != 'ledcolors-preview-update' or not start <= now < start + seconds:
+            continue
+        last = reply['result']
+        if first is None:
+            first = last
+        age.append(last['ageUs'])
+        limits.append(last['limit'])
+        if not last['repeat']:
+            encode.append(last['jpegUs'])
+        if last.get('bufferFps', 0) > 0:
+            buffers.append(last['bufferFps'])
+    report = dict(seconds=seconds, jpegReceivedHz=round(received/seconds, 2),
+                  changedJpegHz=round(changed/seconds, 2), jpegMbps=round(size*8/seconds/1e6, 2))
+    if legacy:
+        if not received:
+            raise RuntimeError('No video received')
+        return report
+    if not last or last['clockUs'] <= first['clockUs']:
+        raise RuntimeError('Missing R9 telemetry. Use --legacy for R8.')
+    elapsed = (last['clockUs'] - first['clockUs']) / 1e6
+    for key, label in (('capture', 'inputHz'), ('encoded', 'jpegEncodedHz'), ('sent', 'ledTxHz'),
+                       ('repeats', 'repeatHz'), ('skips', 'skipsHz')):
+        if not all(isinstance(row.get(key), (int, float)) for row in (first, last)):
+            continue
+        if last[key] < first[key]:
+            raise RuntimeError('Counter reset during measurement')
+        report[label] = round((last[key] - first[key])/elapsed, 2)
+    if buffers:
+        report['bufferHzMedian'] = round(sorted(buffers)[len(buffers)//2], 2)
+    for key, values in (('encodeMs', encode), ('serverAgeMs', age)):
+        if values:
+            values.sort()
+            report[key] = {f'p{n}': round(values[len(values)*n//100]/1000, 2) for n in (50, 95)}
+    report['lowestCap'] = min(limits)
+    return report
+
+
+def run(args):
+    import websocket
+    password = getpass('HyperHDR administrator password: ')
+    with closing(websocket.create_connection(args.url, timeout=5, suppress_origin=True, redirect_limit=0)) as ws:
+        def send(tan, command, subcommand, **fields):
+            ws.send(json.dumps(dict(tan=tan, command=command, subcommand=subcommand, **fields)))
+            if command == 'ledcolors':
+                return
+            for _ in range(32):
+                reply = json.loads(ws.recv())
+                if reply.get('tan') == tan:
+                    if not reply.get('success'):
+                        raise RuntimeError(f'HyperHDR refused {command}')
+                    return
+            raise RuntimeError('No matching reply')
+
+        send(1, 'authorize', 'login', password=password)
+        send(2, 'instance', 'switchTo', instance=args.instance)
+        options = {} if args.legacy else dict(fps=args.fps, generation=1, overlay=args.overlay)
+        send(3, 'ledcolors', 'imagestream-start', **options)
+        return measure(ws, args.seconds, args.legacy)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('url', help='WebSocket URL on a trusted network')
+    parser.add_argument('--instance', type=int, default=0)
+    parser.add_argument('--seconds', type=int, default=20)
+    parser.add_argument('--fps', type=int, choices=(0, 30, 60, 120, 144), default=0)
+    parser.add_argument('--overlay', choices=('none', 'input', 'sampling', 'output', 'white'), default='input')
+    parser.add_argument('--legacy', action='store_true', help='JPEG-only protocol for comparison with R8')
+    args = parser.parse_args()
+    if not 2 <= args.seconds <= 600:
+        parser.error('Choose a window between 2 and 600 seconds')
+    print(json.dumps(run(args), indent=2))

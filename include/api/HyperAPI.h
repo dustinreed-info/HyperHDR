@@ -10,6 +10,7 @@
 #include <utils/Components.h>
 #include <api/CallbackAPI.h>
 #include <base/HyperHdrInstance.h>
+#include <base/LivePreview.h>
 #include <base/HyperHdrManager.h>
 
 class QNetworkReply;
@@ -37,11 +38,10 @@ private slots:
 
 protected slots:
 	void handleIncomingColors(const QVector<ColorRgb>& ledValues) override;
-	void handlerInstanceImageUpdated(const Image<ColorRgb>& image) override;
-	void sendImage();
+	void setLivePreview(bool enabled) override;
 
 signals:
-	void SignalCallbackBinaryImageMessage(Image<ColorRgb>);	
+	void SignalLivePreview(std::shared_ptr<LivePreview> preview);
 	void SignalForwardJsonMessage(QJsonObject);
 	void SignalCallbackJsonMessage(QJsonObject);
 
@@ -58,7 +58,8 @@ private:
 
 	// streaming buffers
 	QJsonObject _streaming_leds_reply;
-	QJsonObject _streaming_image_reply;
+	QMetaObject::Connection _previewConnection;
+	QJsonObject _previewOptions;
 	QJsonObject _streaming_logging_reply;
 
 	/// flag to determine state of log streaming
@@ -72,7 +73,6 @@ private:
 
 	/// led stream refresh interval
 	qint64 _colorsStreamingInterval;
-	qint64 _lastSentImage;
 
 	/// the current streaming led values
 	QVector<ColorRgb> _currentLedValues;

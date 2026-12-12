@@ -114,7 +114,7 @@ namespace utils_image
 		return ret;
 	}
 
-	void _IMAGE_SHARED_API encodeJpeg(std::vector<uint8_t>& buffer, Image<ColorRgb>& inputImage, bool scaleDown)
+	size_t _IMAGE_SHARED_API encodeJpeg(std::vector<uint8_t>& buffer, Image<ColorRgb>& inputImage, bool scaleDown)
 	{
 		const int aspect = (scaleDown) ? 2 : 1;
 		const int width = inputImage.width();
@@ -123,19 +123,23 @@ namespace utils_image
 		int subSample = (scaleDown) ? TJSAMP_422 : TJSAMP_444;
 		int quality = 75;
 
-		unsigned long compressedImageSize = 0;
-		unsigned char* compressedImage = nullptr;
-
-		tjhandle _jpegCompressor = tjInitCompress();
-
-		tjCompress2(_jpegCompressor, inputImage.rawMem(), width, pitch, height, TJPF_RGB,
-			&compressedImage, &compressedImageSize, subSample, quality, TJFLAG_FASTDCT);
-
-		buffer.resize(compressedImageSize);
-		memcpy(buffer.data(), compressedImage, compressedImageSize);
-
-		tjDestroy(_jpegCompressor);
-		tjFree(compressedImage);
+		// Each pool thread owns its TurboJPEG handle and scratch memory.
+		// Never let the compressor reallocate a std::vector buffer.
+		struct Compressor {
+			tjhandle handle = tjInitCompress();
+			~Compressor() { if (handle) tjDestroy(handle); }
+		};
+		static thread_local Compressor compressor;
+		const auto capacity = tjBufSize(width, height, subSample);
+		if (!compressor.handle || capacity == static_cast<unsigned long>(-1)) return 0;
+		// Keep the high-water size so resize does not zero megabytes each frame.
+		if (buffer.size() < capacity) buffer.resize(capacity);
+		unsigned char* compressedImage = buffer.data();
+		unsigned long compressedImageSize = capacity;
+		if (tjCompress2(compressor.handle, inputImage.rawMem(), width, pitch, height, TJPF_RGB,
+			&compressedImage, &compressedImageSize, subSample, quality, TJFLAG_FASTDCT | TJFLAG_NOREALLOC) != 0)
+			compressedImageSize = 0;
+		return compressedImageSize;
 	}
 
 	bool _IMAGE_SHARED_API savePng(const std::string& filename, const Image<ColorRgb>& image)

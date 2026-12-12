@@ -145,9 +145,48 @@ void testTransitions()
 	run("new stream", bars, 1, 27, 27);
 }
 
+// Keep the same active area and subtitle proportions at every capture size.
+// The two-pixel blur margin is applied after detection, in capture pixels.
+void testCaptureSizes()
+{
+	for (int w : {384, 512, 640, 768})
+	{
+		const int h = w * 9 / 16, side = w / 8, bar = h / 8;
+		Image<ColorRgb> picture(w, h);
+		hyperhdr::BlackBorderProcessor processor;
+		auto check = [&](const char* label, int top, int left) {
+			for (int i = 0; i < 45; ++i)
+			{
+				processor.process(picture);
+				++checks;
+				if (!(processor._currentBorder == hyperhdr::BlackBorder{false, 0, 0, top, top, left, left}))
+				{
+					++failures;
+					std::cerr << label << " at " << w << "x" << h << ", frame " << i << std::endl;
+				}
+			}
+		};
+		processor.reset();
+		picture.clear();
+		paint(picture, side, 0, w - side, h, ColorRgb::WHITE);
+		check("4:3", 0, side + 2);
+
+		processor.reset();
+		picture.clear();
+		paint(picture, 0, bar, w, h - bar, ColorRgb::WHITE);
+		check("letterbox", bar + 2, 0);
+		paint(picture, w / 5, h - 3 * bar / 4, 4 * w / 5, h - bar / 2, ColorRgb::WHITE);
+		paint(picture, w / 4, h - bar / 3, 3 * w / 4, h - bar / 6, ColorRgb::WHITE);
+		check("two caption lines", bar + 2, 0);
+		picture.clear();
+		check("fade retains crop", bar + 2, 0);
+	}
+}
+
 int main()
 {
 	testTransitions();
+	testCaptureSizes();
 	hyperhdr::BlackBorderDetector detector(0.05);
 	auto clean = letterbox();
 	expect("clean letterbox", detector.process_subtitle(clean), 16);

@@ -83,7 +83,7 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
       $(hyperhdr).trigger({type:'cmd-image-stream-frame', response:blob});
       canvas.onpointerdown({offsetX:canvas.clientWidth * .4, offsetY:canvas.clientHeight * .4});
     });
-    await page.waitForFunction(()=>urls.size===0);
+    await page.waitForFunction(()=>document.getElementById('image_preview_canv').getContext('2d').getImageData(5,5,1,1).data[0]===250);
     const sampling = {width:100,height:80,applied:[5,15,10,20],boxes:[[10,5,70,60,4200,0]]};
     await feed({sampling,leds:[249,101,0]});
     const labels = await page.evaluate(()=>window.labels);
@@ -135,7 +135,10 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
         const blob = await new Promise(resolve => tile.toBlob(resolve));
         $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:blob});
       },[w,h]);
-      await page.waitForFunction(()=>urls.size===0);
+      await page.waitForFunction(([w,h])=>{
+        const canvas=document.getElementById('image_preview_canv');
+        return Math.abs(canvas.width/canvas.height-w/h)<.025;
+      },[w,h]);
       const [bg,fg]=await page.evaluate(()=>['image','leds'].map(key=>{
         const c=document.getElementById(key+'_preview_canv');
         return [c.width,c.height,c.offsetLeft,c.offsetTop,c.parentNode.offsetWidth,c.parentNode.offsetHeight];
@@ -173,7 +176,38 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await image(384,216);
     await feed({leds:ice.leds,crop});
     assert.equal(await alpha(.07,.5),0);
+    // Drive the combined protocol through a source change and a burst of
+    // newer samples while the initial image is still decoding.
+    const combined = async (generation, color, count=1) => page.evaluate(async ([generation, color, count])=>{
+      const tile=document.createElement('canvas');
+      tile.width=384; tile.height=216;
+      const ctx=tile.getContext('2d');
+      ctx.fillStyle=color;ctx.fillRect(0,0,384,216);
+      const blob=await new Promise(resolve=>tile.toBlob(resolve));
+      for(let i=0;i<count;i++){
+        const result={overlay:'input',generation,leds:[i,60,150],capture:i+1,encoded:i+1,sent:i*2,clockUs:i*20000};
+        $(hyperhdr).trigger({type:'cmd-ledcolors-preview-update',response:{result}});
+        $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:blob});
+      }
+    },[generation, color, count]);
+    await page.evaluate(()=>{window.previewGeneration=7;});
+    await combined(7,'#0b64fa',60);
+    await page.waitForFunction(()=>document.getElementById('image_preview_canv').getContext('2d').getImageData(5,5,1,1).data[2]===250);
+    await page.waitForFunction(()=>document.getElementById('leds_rates').textContent.includes('JPEG 50'));
+    const valid=await snapshot();
+    await combined(6,'#ffffff');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await snapshot(),valid);
     await page.evaluate(()=>{
+      const result={overlay:'input',generation:7,repeat:true,leds:[0,170,180],capture:61,encoded:60,sent:124,clockUs:1200000};
+      $(hyperhdr).trigger({type:'cmd-ledcolors-preview-update',response:{result}});
+    });
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await snapshot(),valid);
+    assert.deepEqual(await page.locator('#leds_rate option').evaluateAll(opts=>opts.map(o=>o.value)),['0','30','60','120','144']);
+    await page.evaluate(()=>{
+      window.previewGeneration=0;
+      window.createImageBitmap=undefined;
       for(let i=0;i<10;++i)
         $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:new Blob(['invalid'])});
       if (urls.size !== 1) throw Error('unbounded decodes');
@@ -183,7 +217,7 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
       $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:new Blob(['invalid'])});
       $('#leds_toggle_live_video').click();
     });
-    assert.equal(await page.evaluate(()=>urls.size),0);
+    await page.waitForFunction(()=>urls.size===0);
     assert.deepEqual(errors, []);
     console.log('Live preview passed: display-only brightness, input, mixed output, white, sampling, RGB probe, concurrent replies, missing and late samples, decode failures and stop');
   } finally { await browser.close(); }

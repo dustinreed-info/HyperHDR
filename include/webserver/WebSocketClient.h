@@ -4,6 +4,8 @@
 #include <image/ColorRgb.h>
 #include <image/Image.h>
 
+class QTimer;
+struct PreviewSender;
 class QTcpSocket;
 class QtHttpRequest;
 class HyperAPI;
@@ -28,6 +30,8 @@ private:
 	QTcpSocket*	_socket;
 	LoggerName	_log;
 	HyperAPI*	_hyperAPI;
+	QTimer* _previewTimer;
+	std::shared_ptr<PreviewSender> _preview;
 
 	void getWsFrameHeader(WebSocketHeader* header);
 	void sendClose(int status, QString reason = "");
@@ -64,5 +68,5 @@ private:
 private slots:
 	void handleWebSocketFrame();
 	qint64 sendMessage(const QJsonObject& obj);
-	qint64 signalCallbackBinaryImageMessageHandler(Image<ColorRgb> image);
+	void pumpPreview();
 };

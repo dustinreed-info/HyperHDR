@@ -49,6 +49,8 @@ class SoundCapture;
 class GrabberHelper;
 
 
+struct PreviewFrame;
+
 class HyperHdrInstance : public QObject
 {
 	Q_OBJECT
@@ -72,6 +74,7 @@ public slots:
 	QJsonObject getAmbilight(QString poll);
 	QJsonObject rgbwPreview() const;
 	QJsonObject samplingMap() const;
+	void snapshotPreview(PreviewFrame& frame, const QString& overlay);
 	bool hasPriority(int priority);
 	hyperhdr::Components getComponentForPriority(int priority);
 	hyperhdr::Components getCurrentPriorityActiveComponent();

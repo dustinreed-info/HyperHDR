@@ -24,11 +24,11 @@ int main(int argc,char** argv) {
  hyperionnet_Image_ref_t req;
  if(argc==1) {
   hyperionnet_RawImage_ref_t raw=hyperionnet_RawImage_create(&b,img,2,2);
-  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_RawImage(raw),-1,1,60050,2,7,1234,5,6,87,9,101,2500,930);
+  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_RawImage(raw),-1,1,60050,2,7,1234,5,6,87,9,101,2500,930,59940,155);
  } else {
   flatbuffers_uint8_vec_ref_t uv=flatcc_builder_create_type_vector(&b,data,2);
   hyperionnet_NV12Image_ref_t raw=hyperionnet_NV12Image_create(&b,img,uv,2,2,2,2);
-  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_NV12Image(raw),-1,4,60050,2,7,1234,5,6,87,9,101,2500,930);
+  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_NV12Image(raw),-1,4,60050,2,7,1234,5,6,87,9,101,2500,930,59940,155);
  }
  hyperionnet_Request_create_as_root(&b,hyperionnet_Command_as_Image(req));
  size_t size;
@@ -60,6 +60,7 @@ int main(){
   flatbuffers::Verifier fourth(data,n);
   assert(r4::VerifyRequestBuffer(fourth));
   assert(r4::GetRequest(data)->command_as_Image()->capture_session()==1234);
+  assert(image->capture_buffer_fps_milli()==59940 && image->capture_repeat_reads()==155);
   assert(image->capture_peak_ms()==2500 && image->capture_peak_age_ms()==930);
   auto* old=legacy::GetRequest(data)->command_as_Image();
   if (*file=='r') assert(image->capture_source()==1 && old->data_as_RawImage()->data()->size()==12);
@@ -83,7 +84,7 @@ int main(){
  auto im4=r4::CreateImage(b,r4::ImageType_RawImage,raw4.Union(),-1,1,60000,3,2,1234);
  b.Finish(r4::CreateRequest(b,r4::Command_Image,im4.Union()));
  image=hyperhdrnet::GetRequest(b.GetBufferPointer())->command_as_Image();
- assert(image->capture_session()==1234 && image->capture_peak_ms()==0);
+ assert(image->capture_session()==1234 && image->capture_peak_ms()==0 && image->capture_buffer_fps_milli()==0);
  std::cout<<"RGB & NV12 across r2, r3, r4 and current schemas passed\n";
 }
 CPP

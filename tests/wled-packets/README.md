@@ -18,7 +18,7 @@ Run `node tests/wled-packets/preview.cjs` with the same Chromium setup as the da
 
 ## Inspecting the picture
 
-Run `bash tests/wled-packets/sampling.sh --sanitize` for the production sampling map and layout correction tests. Select **Sampling map** with LEDs enabled in Live preview. The teal outline follows the applied crop. White boxes enclose retained positions after sparse sampling and edge trimming. Point or tap to inspect the JPEG color and the nearest overlapping mapped LED. Gold outlines show regions sharing a group. Counts are local to each box before grouping and per-frame subtitle filtering. The video and mapped colors arrive independently, so use a still frame for comparisons.
+Run `bash tests/wled-packets/sampling.sh --sanitize` for the production sampling map and layout correction tests. Select **Sampling map** with LEDs enabled in Live preview. The teal outline follows the applied crop. White boxes enclose retained positions after sparse sampling and edge trimming. Point or tap to inspect the JPEG color and the nearest overlapping mapped LED. Gold outlines show regions sharing a group. Counts are local to each box before grouping and per-frame subtitle filtering. The combined preview pairs the map and mapped colors with the image. Older clients using separate subscriptions should compare a still frame.
 
 An authenticated administrator can request `sampling: true` on `ledstream-start`. The result includes the capture dimensions, applied borders in top, bottom, left, right order and one box per LED. Each box contains x, y, width, height, count and group. Empty regions are null. Unicolor reports a single whole-frame region. A missing or stale source gives an empty map. RGBW output takes precedence if both flags are requested.
 
@@ -68,3 +68,29 @@ python3 resources/scripts/hdr_orange.py current.3d trial.3d --strength 0 --after
 This writes a new uncompressed file. A strength of zero skips the separate orange lift. The optional recovery uses the measured red, vermilion and orange chroma angles to set a green floor near clipped vermilion. It rejects indistinguishable anchors and a mismatched source table. The HDR RGB and plain YUV tables remain byte-identical. Keep the previous LUT, compare the result with the chart and real scenes, and check saturated reds and skin tones before retaining any override. No profile is installed by the script.
 
 Run `python3 tests/wled-packets/test_afterglow.py` and `python3 tests/wled-packets/test_hdr_orange.py` for the offline checks.
+
+## Measuring Live Preview
+
+Select Auto, 30, 60, 120 or 144 FPS. These are ceilings. Auto allows up to 144 with video enabled. Encoding pressure and a backed-up socket can temporarily reduce the ceiling to 60, 30 or 15. After five seconds without pressure the ceiling can rise a step. Closing the dialog or hiding the tab stops streaming.
+
+With video on, **Capture** reports PicCap video buffer changes where available. A changed address alone cannot establish distinct picture content. **Input** counts frame deliveries when that signal is unavailable. **JPEG** counts newly encoded images sent. **Video** counts image draws. **Render** counts browser preview paints, including overlay updates on a reused image. **LED TX** counts LED device submissions, including smoothing ticks. Hover over the rates for repeats, processing time and the age of the ICE sample. Receiver presentations and optical refresh require separate measurements.
+
+Administrators can supply `fps` (0 for Auto), `generation` and `overlay` (none, input, sampling, output or white) on `ledcolors / imagestream-start`. The combined stream replaces a standalone LED subscription. Each `ledcolors-preview-update` result precedes its binary JPEG. A repeat references the last JPEG in that generation and sends metadata alone. Discard stale generations. The mapped colors and crop belong to that input. ICE and White use the latest available RGBW64 submission, which can precede the image. Omit `fps` for the legacy binary stream.
+
+Run these probes separately on a trusted network with Python and websocket-client installed. Enter the administrator password at the prompt. Close other previews and keep the same source and scene for each trial. The first command can run against R8. The second requires R9.
+
+```sh
+python3 tests/wled-packets/preview_bench.py ws://tv.local:8090/ --instance 1 --legacy --seconds 60
+python3 tests/wled-packets/preview_bench.py ws://tv.local:8090/ --instance 1 --fps 120 --seconds 60
+```
+
+The probe discards the first two seconds. It compares consecutive JPEG hashes in memory. Camera noise and small changes can produce new hashes. Server age runs from the processed input snapshot to dispatch. Network and browser latency are outside that interval. Use the live meter separately for browser rates.
+
+To exercise the ceilings and recovery without a TV, run the following from the repository root.
+
+```sh
+c++ -std=c++17 -Iinclude tests/wled-packets/pacer.cpp -o /tmp/preview-pacer
+/tmp/preview-pacer
+```
+
+The [border tests](../blackborder/README.md) cover 4:3, letterbox, subtitles and fades at 384×216, 512×288, 640×360 and 768×432. For spatial comparisons, install PyAV, NumPy and OpenCV, then run `python3 tests/wled-packets/afterglow_quality.py DIRECTORY` with Afterglow-4K60-SDR.mp4 and Afterglow-4K60-HDR10.mp4 in DIRECTORY. The 30 frames per file use identical timestamps at all sizes. Preview error compares grayscale JPEG luma codes with a direct 1280×720 reduction. Zone and near-black errors use RGB area means. Peaks and motion measure maximum luma loss and the fraction of matching brightest zones over the 12 orbit samples. This model omits the TV scaler, tone mapping, custom LED layout and physical room.

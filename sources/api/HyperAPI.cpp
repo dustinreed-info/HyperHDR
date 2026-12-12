@@ -48,7 +48,7 @@ HyperAPI::HyperAPI(QString peerAddress, const LoggerName& log, bool localConnect
 	_streaming_logging_activated = false;
 	_ledStreamTimer = new QTimer(this);
 	_colorsStreamingInterval = 50;
-	_lastSentImage = 0;
+	_ledStreamTimer->setTimerType(Qt::PreciseTimer);
 
 	connect(_ledStreamTimer, &QTimer::timeout, this, &HyperAPI::handleLedColorsTimer, Qt::UniqueConnection);
 
@@ -907,9 +907,6 @@ void HyperAPI::handleLedColorsCommand(const QJsonObject& message, const QString&
 	// create result
 	QString subcommand = message["subcommand"].toString("");
 
-	// max 20 Hz (50ms) interval for streaming (default: 10 Hz (100ms))
-	_colorsStreamingInterval = qMax(message["interval"].toInt(100), 50);
-
 	if (subcommand == "ledstream-start")
 	{
 		const bool rgbw = message["rgbw"].toBool(false);
@@ -919,6 +916,9 @@ void HyperAPI::handleLedColorsCommand(const QJsonObject& message, const QString&
 			sendErrorReply("No Authorization", command, tan);
 			return;
 		}
+		const int fps = message["fps"].toInt();
+		_colorsStreamingInterval = message.contains("fps") ? qMax(7, qRound(1000.0 / (fps ? fps : 60)))
+			: qMax(message["interval"].toInt(100), 50);
 		_rgbwPreview = rgbw;
 		_samplingPreview = sampling && !rgbw;
 		_currentLedValues.clear();
@@ -943,10 +943,13 @@ void HyperAPI::handleLedColorsCommand(const QJsonObject& message, const QString&
 	{
 		if (BaseAPI::isAdminAuthorized())
 		{
-			_streaming_image_reply["success"] = true;
-			_streaming_image_reply["command"] = command + "-imagestream-update";
-			_streaming_image_reply["tan"] = tan;
-
+			_previewOptions = message;
+			if (message.contains("fps"))
+			{
+				// The combined stream carries its own overlay, including map geometry.
+				subscribeFor("leds-colors", true);
+				_ledStreamTimer->stop();
+			}
 			subscribeFor("live-video");
 		}
 		else
@@ -1235,27 +1238,31 @@ void HyperAPI::streamLedcolorsUpdate(const QVector<ColorRgb>& ledColors)
 	emit SignalCallbackJsonMessage(_streaming_leds_reply);
 }
 
-void HyperAPI::handlerInstanceImageUpdated(const Image<ColorRgb>& image)
+void HyperAPI::setLivePreview(bool enabled)
 {
-	_liveImage = image;
-	QUEUE_CALL_0(this, sendImage);
-}
-
-void HyperAPI::sendImage()
-{
-	qint64 _currentTime = InternalClock::now();
-	int timeLimit = (_liveImage.width() > 1280) ? 60 : 30;
-
-	if ((_liveImage.width() <= 1 || _liveImage.height() <= 1) ||
-		(_currentTime >= _lastSentImage && (_currentTime - _lastSentImage) < timeLimit))
+	disconnect(_previewConnection);
+	if (!enabled || !_hyperhdr || !BaseAPI::isAdminAuthorized())
 	{
+		emit SignalLivePreview({});
 		return;
 	}
-
-	emit SignalCallbackBinaryImageMessage(_liveImage);
-
-	_liveImage = Image<ColorRgb>();
-	_lastSentImage = _currentTime;
+	auto preview = std::make_shared<LivePreview>();
+	preview->combined = _previewOptions.contains("fps");
+	preview->rate = preview->combined ? _previewOptions.value("fps").toInt() : 30;
+	preview->generation = _previewOptions.value("generation").toInt();
+	preview->overlay = _previewOptions.value("overlay").toString("none");
+	// Capture into a bounded mailbox on the emitting instance's thread. The
+	// callback owns no API or socket pointer and never waits for the reader.
+	auto* instance = _hyperhdr.get();
+	_previewConnection = connect(instance, &HyperHdrInstance::SignalInstanceImageUpdated, this,
+		[preview, instance](const Image<ColorRgb>& image) {
+			if (image.width() < 2 || image.height() < 2) return;
+			std::unique_lock lock(preview->mutex, std::try_to_lock);
+			if (!lock) return;
+			auto& frame = preview->latest.emplace(PreviewFrame{image, {}, {}, PreviewFrame::now()});
+			if (preview->combined) instance->snapshotPreview(frame, preview->overlay);
+		}, Qt::DirectConnection);
+	emit SignalLivePreview(preview);
 }
 
 void HyperAPI::incommingLogMessage(const Logger::T_LOG_MESSAGE& msg)

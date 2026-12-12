@@ -46,7 +46,7 @@ bool CallbackAPI::subscribeFor(const QString& type, bool unsubscribe)
 
 	if (unsubscribe)
 		_subscribedCommands.removeAll(type);
-	else
+	else if (!_subscribedCommands.contains(type))
 		_subscribedCommands << type;
 
 	if (type == "components-update" && _hyperhdr != nullptr)
@@ -150,16 +150,8 @@ bool CallbackAPI::subscribeFor(const QString& type, bool unsubscribe)
 			connect(_hyperhdr.get(), &HyperHdrInstance::SignalRawColorsChanged, this, &CallbackAPI::handleIncomingColors, Qt::UniqueConnection);
 	}
 
-	if (type == "live-video" && _hyperhdr != nullptr)
-	{
-		if (unsubscribe)
-		{
-			_liveImage = Image<ColorRgb>();
-			disconnect(_hyperhdr.get(), &HyperHdrInstance::SignalInstanceImageUpdated, this, &CallbackAPI::handlerInstanceImageUpdated);
-		}
-		else
-			connect(_hyperhdr.get(), &HyperHdrInstance::SignalInstanceImageUpdated, this, &CallbackAPI::handlerInstanceImageUpdated, Qt::UniqueConnection);
-	}
+	if (type == "live-video")
+		setLivePreview(!unsubscribe);
 
 	if (type == "instance-update")
 	{
@@ -202,6 +194,8 @@ void CallbackAPI::subscribe(QJsonArray subsArr)
 
 	for (const auto& entry : std::as_const(subsArr))
 	{
+		// Only explicit, authenticated image stream requests start the encoder.
+		if (entry == "live-video") continue;
 		// config callbacks just if auth is set
 		if ((entry == "settings-update" || entry == "token-update" || entry == "imagestream-start") &&
 			!BaseAPI::isAdminAuthorized())

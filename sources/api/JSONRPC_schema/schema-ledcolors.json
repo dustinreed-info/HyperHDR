@@ -26,6 +26,9 @@
 		"oneshot": {
 			"type" : "bool"
 		},
+		"fps": { "type": "integer", "enum": [0, 30, 60, 120, 144] },
+		"generation": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+		"overlay": { "type": "string", "enum": ["none", "input", "sampling", "output", "white"] },
 		"interval": {
 			"type" : "integer",
 			"required" : false,

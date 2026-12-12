@@ -434,22 +434,34 @@ function requestServerConfig()
 	sendToHyperhdr("config", "getconfig");
 }
 
+function previewRate()
+{
+	return Number(document.getElementById('leds_rate')?.value || 0);
+}
+
 function requestLedColorsStart(rgbw = false, sampling = false)
 {
 	window.ledStreamActive = true;
-	sendToHyperhdr("ledcolors", "ledstream-start", rgbw ? '"rgbw":true' : sampling ? '"sampling":true' : "");
+	if (window.imageStreamActive) return requestLedImageStart();
+	const mode = rgbw ? ',"rgbw":true' : sampling ? ',"sampling":true' : '';
+	sendToHyperhdr("ledcolors", "ledstream-start", '"fps":' + previewRate() + mode);
 }
 
 function requestLedColorsStop()
 {
 	window.ledStreamActive = false;
+	if (window.imageStreamActive) return requestLedImageStart();
 	sendToHyperhdr("ledcolors", "ledstream-stop");
 }
 
 function requestLedImageStart()
 {
 	window.imageStreamActive = true;
-	sendToHyperhdr("ledcolors", "imagestream-start");
+	window.previewGeneration = ((window.previewGeneration || 0) % 2147483647) + 1;
+	$(window.hyperhdr).trigger('preview-reset');
+	const overlay = window.ledStreamActive ? document.getElementById('leds_stage').value : 'none';
+	sendToHyperhdr("ledcolors", "imagestream-start", '"fps":' + previewRate() +
+		',"generation":' + window.previewGeneration + ',"overlay":' + JSON.stringify(overlay));
 }
 
 function requestLedImageStop()

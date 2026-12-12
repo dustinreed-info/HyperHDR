@@ -1,4 +1,10 @@
 #include <QTcpSocket>
+#include <QThreadPool>
+#include <QTimer>
+#include <QJsonArray>
+#include <atomic>
+#include <cstring>
+#include <webserver/PreviewPacer.h>
 #include <QSslCertificate>
 #include <QSslKey>
 #include <QSslSocket>
@@ -18,6 +24,142 @@
 #include <webserver/WebSocketUtils.h>
 
 
+// The worker owns only its input and result. Closing or changing the viewer
+// drops the session, so an old completion can never touch a new socket.
+struct PreviewWork
+{
+	PreviewFrame frame;
+	std::optional<Image<ColorRgb>> previous;
+	std::vector<uint8_t> jpeg;
+	size_t jpegSize = 0;
+	bool repeat = false;
+	std::atomic<bool> done{false};
+
+	void encode()
+	{
+		auto& image = frame.image;
+		repeat = previous && previous->width() == image.width() && previous->height() == image.height()
+			&& !std::memcmp(previous->rawMem(), image.rawMem(), size_t(image.width()) * image.height() * sizeof(ColorRgb));
+		const auto begin = PreviewFrame::now();
+		if (!repeat)
+			jpegSize = utils_image::encodeJpeg(jpeg, image, image.width() > 800);
+		frame.metadata["jpegUs"] = int(PreviewFrame::now() - begin);
+		if (!frame.mapped.empty())
+		{
+			QJsonArray colors;
+			for (const auto& color : std::as_const(frame.mapped))
+			{
+				colors.append(color.red);
+				colors.append(color.green);
+				colors.append(color.blue);
+			}
+			frame.metadata["leds"] = colors;
+		}
+		done.store(true, std::memory_order_release);
+	}
+};
+
+struct PreviewSender
+{
+	explicit PreviewSender(std::shared_ptr<LivePreview> stream) : source(std::move(stream)), pacer(source->rate) {}
+	std::shared_ptr<LivePreview> source;
+	PreviewPacer pacer;
+	std::shared_ptr<PreviewWork> work;
+	std::optional<Image<ColorRgb>> last;
+	std::vector<uint8_t> storage;
+	quint32 encoded = 0, repeats = 0, skips = 0;
+};
+
+void WebSocketClient::pumpPreview()
+{
+	if (!_preview || !_socket || _socket->state() != QAbstractSocket::ConnectedState)
+	{
+		_previewTimer->stop();
+		_preview.reset();
+		return;
+	}
+	auto& session = *_preview;
+	const auto& source = session.source;
+	const auto now = PreviewFrame::now();
+	// Drop before encoding when a slow reader is backing up. Never discard
+	// half a frame once its WebSocket header has gone out.
+	const bool congested = _socket->bytesToWrite() > 128 * 1024;
+	if (session.work)
+	{
+		if (!session.work->done.load(std::memory_order_acquire)) return;
+		auto work = std::move(session.work);
+		auto& meta = work->frame.metadata;
+		const auto age = now - work->frame.arrived;
+		const bool skip = congested || age > 120000 || (!work->repeat && work->jpegSize == 0);
+		session.pacer.feedback(now, skip || meta.value("jpegUs").toInt() > 800000 / session.pacer.rate());
+		if (skip) ++session.skips;
+		else
+		{
+			if (source->combined)
+			{
+				if (work->repeat) ++session.repeats;
+				else ++session.encoded;
+				meta["generation"] = source->generation;
+				meta["overlay"] = source->overlay;
+				meta["repeat"] = work->repeat;
+				meta["encoded"] = double(session.encoded);
+				meta["repeats"] = double(session.repeats);
+				meta["skips"] = double(session.skips);
+				meta["ageUs"] = double(age);
+				meta["clockUs"] = double(now);
+				meta["limit"] = session.pacer.rate();
+				if (sendMessage({{"command", "ledcolors-preview-update"}, {"success", true}, {"result", meta}}) <= 0)
+					return;
+				session.last = work->frame.image;
+			}
+			if (!work->repeat)
+			{
+				QByteArray header = makeFrameHeader(OPCODE::BINARY, work->jpegSize, true);
+				if (sendMessage_Raw(header) != header.size() ||
+					sendMessage_Raw(reinterpret_cast<const char*>(work->jpeg.data()), work->jpegSize) != qint64(work->jpegSize))
+				{
+					_socket->abort();
+					return;
+				}
+			}
+		}
+		session.storage = std::move(work->jpeg);
+	}
+
+	if (!session.pacer.due(now)) return;
+	std::unique_lock lock(source->mutex, std::try_to_lock);
+	if (!lock || !source->latest) return;
+	auto frame = std::move(*source->latest);
+	source->latest.reset();
+	lock.unlock();
+	session.pacer.advance(now);
+	if (congested || now - frame.arrived > 100000)
+	{
+		session.pacer.feedback(now, true);
+		++session.skips;
+		return;
+	}
+
+	// At most two concurrent compressed previews per process. tryStart
+	// refuses overload instead of queuing images behind another viewer.
+	static QThreadPool pool;
+	static const bool configured = [] { pool.setMaxThreadCount(2); pool.setExpiryTimeout(3000); return true; }();
+	Q_UNUSED(configured);
+	auto work = std::make_shared<PreviewWork>();
+	work->frame = std::move(frame);
+	work->previous = session.last;
+	work->jpeg = std::move(session.storage);
+	auto* task = QRunnable::create([work] { work->encode(); });
+	if (pool.tryStart(task))
+		session.work = std::move(work);
+	else
+	{
+		delete task;
+		++session.skips;
+		session.pacer.feedback(now, true);
+	}
+}
+
 WebSocketClient::WebSocketClient(	
 	QtHttpRequest* request, QTcpSocket* sock, bool localConnection, QObject* parent)
 	: QObject(parent)
@@ -34,7 +176,18 @@ WebSocketClient::WebSocketClient(
 	// Json processor
 	_hyperAPI = new HyperAPI(client, _log, localConnection, this);
 	connect(_hyperAPI, &HyperAPI::SignalCallbackJsonMessage, this, &WebSocketClient::sendMessage);
-	connect(_hyperAPI, &HyperAPI::SignalCallbackBinaryImageMessage, this, &WebSocketClient::signalCallbackBinaryImageMessageHandler);
+	_previewTimer = new QTimer(this);
+	_previewTimer->setTimerType(Qt::PreciseTimer);
+	connect(_previewTimer, &QTimer::timeout, this, &WebSocketClient::pumpPreview);
+	connect(_hyperAPI, &HyperAPI::SignalLivePreview, this, [this](std::shared_ptr<LivePreview> stream) {
+		_previewTimer->stop();
+		_preview.reset();
+		if (stream)
+		{
+			_preview = std::make_shared<PreviewSender>(std::move(stream));
+			_previewTimer->start(3);
+		}
+	});
 	connect(_hyperAPI, &HyperAPI::SignalPerformClientDisconnection, this, [this]() { this->sendClose(CLOSECODE::NORMAL); });
 
 	Debug(_log, "New connection from {:s}", (client));
@@ -300,52 +453,6 @@ void WebSocketClient::getWsFrameHeader(WebSocketHeader* header)
 	{
 		_socket->read(header->key, 4);
 	}
-}
-
-qint64 WebSocketClient::signalCallbackBinaryImageMessageHandler(Image<ColorRgb> image)
-{
-	if (!_socket || (_socket->state() != QAbstractSocket::ConnectedState))
-		return 0;
-
-	std::vector<uint8_t> mb;
-	utils_image::encodeJpeg(mb, image, (image.width() > 800));
-	
-	qint64 payloadWritten = 0;
-	quint32 payloadSize = static_cast<quint32>(mb.size());
-	char* payload = reinterpret_cast<char*>(mb.data());
-
-	qint32 numFrames = payloadSize / FRAME_SIZE_IN_BYTES + ((quint64(payloadSize) % FRAME_SIZE_IN_BYTES) > 0 ? 1 : 0);
-
-	for (int i = 0; i < numFrames; i++)
-	{
-		const bool isLastFrame = (i == (numFrames - 1));
-
-		quint64 position = i * FRAME_SIZE_IN_BYTES;
-		quint32 frameSize = (payloadSize - position >= FRAME_SIZE_IN_BYTES) ? FRAME_SIZE_IN_BYTES : (payloadSize - position);
-		quint8 headerType = (i) ? OPCODE::CONTINUATION : OPCODE::BINARY;
-		QByteArray buf = makeFrameHeader(headerType, frameSize, isLastFrame);
-		sendMessage_Raw(buf);
-
-		qint64 written = sendMessage_Raw(payload + position, frameSize);
-		if (written > 0)
-		{
-			payloadWritten += written;
-		}
-		else
-		{
-			_socket->flush();
-			Error(_log, "Error writing bytes to socket: {:s}", (_socket->errorString()));
-			break;
-		}
-	}
-
-	if (payloadSize != payloadWritten)
-	{		
-		Error(_log, "Error writing bytes to socket {:d} bytes from {:d} written", payloadWritten, payloadSize);
-		return -1;
-	}
-
-	return payloadWritten;
 }
 
 qint64 WebSocketClient::sendMessage_Raw(const char* data, quint64 size)

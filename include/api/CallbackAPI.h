@@ -33,7 +33,6 @@ public:
 	void subscribe(QJsonArray subsArr);
 
 protected:
-	Image<ColorRgb> _liveImage;
 
 	void stopDataConnections() override = 0;
 	void removeSubscriptions() override;
@@ -46,7 +45,7 @@ signals:
 
 protected slots:
 	virtual void handleIncomingColors(const QVector<ColorRgb>& ledValues) = 0;
-	virtual void handlerInstanceImageUpdated(const Image<ColorRgb>& image) = 0;
+	virtual void setLivePreview(bool enabled) = 0;
 
 private slots:
 	void componentStateHandler(hyperhdr::Components comp, bool state);

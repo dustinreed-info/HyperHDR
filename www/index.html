@@ -365,6 +365,14 @@
 						<div id="leds_canvas"></div>
 					</div>
 					<div data-role="footer" style="text-align: center;">
+						<div id="leds_rates" style="width:100%;min-height:1.5em;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.4"></div>
+						<select id="leds_rate" class="form-select form-select-sm w-auto d-inline-block align-middle" aria-label="Preview rate limit" title="Maximum preview rate. Actual video rate depends on capture, network and display.">
+							<option value="0">Auto</option>
+							<option value="30">30 FPS</option>
+							<option value="60">60 FPS</option>
+							<option value="120">120 FPS</option>
+							<option value="144">144 FPS</option>
+						</select>
 						<select id="leds_stage" class="form-select form-select-sm w-auto align-middle" aria-label="Preview signal" title="Sampling map shows the applied crop and sample bounds. Point at the video to inspect preview RGB. ICE output is before WLED brightness." hidden>
 							<option value="input">Mapped input</option>
 							<option value="sampling">Sampling map</option>

@@ -41,6 +41,7 @@
 
 #include <HyperhdrConfig.h>
 #include <base/HyperHdrInstance.h>
+#include <base/LivePreview.h>
 #include <base/ImageToLedManager.h>
 #include <utils/GlobalSignals.h>
 #include <led-drivers/LedDeviceWrapper.h>
@@ -461,6 +462,38 @@ void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 			_controllerSample["format"] = format;
 		_controllerAge.start();
 	});
+}
+
+// Called directly on the instance thread after processFrame and updateResult.
+// The sampled ICE submission has its own clock and can precede this input.
+void HyperHdrInstance::snapshotPreview(PreviewFrame& frame, const QString& overlay)
+{
+	auto& meta = frame.metadata;
+	meta["capture"] = double(_receivedFrames);
+	const auto sample = _captureSamples.constFind(_framePriority);
+	if (sample != _captureSamples.cend() && sample->age.elapsed() < 2000
+		&& getCurrentPriorityActiveComponent() == hyperhdr::COMP_FLATBUFSERVER)
+		meta["bufferFps"] = sample->data.value("bufferFps");
+	meta["sent"] = _ledDeviceWrapper->outputStats().value("sent");
+	if (overlay == "none") return;
+	const auto map = samplingMap();
+	if (overlay == "sampling")
+		meta["sampling"] = map;
+	else if (!map.isEmpty())
+		meta["crop"] = QJsonObject{{"width", map.value("width")}, {"height", map.value("height")},
+			{"applied", map.value("applied")}};
+	if (overlay == "output" || overlay == "white")
+	{
+		const auto mixed = rgbwPreview();
+		meta["rgbw"] = true;
+		for (auto it = mixed.constBegin(); it != mixed.constEnd(); ++it)
+			meta[it.key()] = it.value();
+	}
+	else
+	{
+		syncCurrentLedColors();
+		frame.mapped = _currentLedColors;
+	}
 }
 
 QJsonObject HyperHdrInstance::rgbwPreview() const

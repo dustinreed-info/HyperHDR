@@ -16,7 +16,7 @@ $(document).ready(function() {
 	let viewportWidth, viewportHeight, imageWidth, imageHeight;
 	let pathKey, ledCenters = [];
 	var lastFeedFrame = Date.now();
-	var feedTimer, pendingImage;
+	var feedTimer;
 	const stage = document.getElementById('leds_stage');
 
 	let probe, videoReady = false;
@@ -196,6 +196,8 @@ $(document).ready(function() {
 					lC = true;
 				}
 				modalOpened = true;
+				const footer = document.getElementById('leds_rates').parentElement;
+				footerResize?.observe(footer);
 				configureStage();
 				takeCareButton();
 
@@ -210,9 +212,11 @@ $(document).ready(function() {
 			},
 			closed: function (e) {
 				modalOpened = false;
+				footerResize?.disconnect();
 				stopFeed();
-				requestLedColorsStop();
+				hiddenStreams = null;
 				requestLedImageStop();
+				requestLedColorsStop();
 			},
 			resizeStop: function (e) {
 				setStorage("ledsim_width", $("#live_preview_dialog").outerWidth());
@@ -437,6 +441,7 @@ $(document).ready(function() {
 		{
 			stopFeed();
 			requestLedImageStop();
+			if (window.ledStreamActive) startColors();
 			resetImage();
 		}
 		else
@@ -505,67 +510,220 @@ $(document).ready(function() {
 	};
 
 
+	// Keep one decode in flight, one newest input, and one animation callback.
+	// A stream generation invalidates old images when changing stages or sources.
+	let newest, ready, decoding = false, animation = 0, epoch = 0;
+	let header, lastBlob, lastDrawn, stats, hiddenStreams, pendingOverlay, overlayAnimation;
+	const meter = document.getElementById('leds_rates');
+	const rate = document.getElementById('leds_rate');
+	// The footer wraps when the dialog is narrow or the translated controls
+	// change size. Refit against the settled height, also on the initial open.
+	const footerResize = window.ResizeObserver && new ResizeObserver(() => {
+		if (modalOpened) updateLedLayout();
+	});
+	const savedRate = getStorage('ledsim_fps');
+	if (['0','30','60','120','144'].includes(savedRate)) rate.value = savedRate;
+
+	function resetFrames() {
+		++epoch;
+		cancelAnimationFrame(animation);
+		if (overlayAnimation) cancelAnimationFrame(overlayAnimation);
+		overlayAnimation = pendingOverlay = null;
+		animation = 0;
+		ready?.bitmap?.close?.();
+		newest = ready = header = lastBlob = lastDrawn = stats = null;
+		meter.textContent = '';
+	}
+
 	function stopFeed() {
 		clearInterval(feedTimer);
-		if (pendingImage) {
-			URL.revokeObjectURL(pendingImage.src);
-			pendingImage.onload = pendingImage.onerror = null;
-			pendingImage = null;
-		}
+		resetFrames();
 	}
 
 	function feedWatcher() {
 		clearInterval(feedTimer);
 		feedTimer = setInterval(function() {
 			if (!window.imageStreamActive || !modalOpened) return stopFeed();
-			if (Date.now() - lastFeedFrame > 2000) resetImage();
+			if (Date.now() - lastFeedFrame > 2000) {
+				resetFrames();
+				resetImage();
+			}
 		}, 2000);
 	}
 
-	$(window.hyperhdr).on("cmd-image-stream-frame", function(event) {
-		if (!modalOpened) return requestLedImageStop();
-		if (!window.imageStreamActive || pendingImage) return;
-
-		// Bound decoding to one frame and release each blob on every exit path.
-		const image = pendingImage = new Image();
-		const url = URL.createObjectURL(event.response);
-		image.onload = image.onerror = function(e) {
-			URL.revokeObjectURL(url);
-			pendingImage = null;
-			if (e.type !== 'load' || !modalOpened || !window.imageStreamActive) return;
-			lastFeedFrame = Date.now();
-			if (imageWidth !== image.naturalWidth || imageHeight !== image.naturalHeight)
-				fitFrame(image.naturalWidth, image.naturalHeight);
-			imageCanvasNodeCtx.drawImage(image, 0, 0, canvas_width, canvas_height);
-			videoReady = true;
-		};
-		image.src = url;
+	rate.addEventListener('change', () => {
+		setStorage('ledsim_fps', rate.value);
+		if (window.imageStreamActive) requestLedImageStart();
+		else if (window.ledStreamActive) startColors();
 	});
 
-	$(window.hyperhdr).on("cmd-ledcolors-ledstream-update",function(event){
-		if (!modalOpened)
-		{
-			requestLedColorsStop();
+	$(window.hyperhdr).on('preview-reset', resetFrames);
+	document.addEventListener('visibilitychange', () => {
+		if (!modalOpened) return;
+		if (document.hidden) {
+			hiddenStreams = [window.imageStreamActive, window.ledStreamActive];
+			if (window.imageStreamActive) requestLedImageStop();
+			if (window.ledStreamActive) requestLedColorsStop();
+			stopFeed();
+		} else if (hiddenStreams) {
+			const [video, colors] = hiddenStreams;
+			hiddenStreams = null;
+			if (colors) startColors();
+			if (video) {
+				lastFeedFrame = Date.now();
+				requestLedImageStart();
+				feedWatcher();
+			}
 		}
-		else
-		{
-			const result = event.response.result;
-			if (!window.ledStreamActive || !!result.rgbw !== outputStage() ||
-				!!result.sampling !== (stage.value === 'sampling')) return;
-			if (result.sampling) return drawSampling(result.sampling, result.leds);
-			if (result.rgbw && (!result.leds || result.white?.length !== leds.length)) {
-				ledsCanvasNodeCtx.clear();
-				ledsCanvasNodeCtx.fillStyle = '#333';
-				ledsCanvasNodeCtx.fillRect(5, 5, 172, 24);
-				ledsCanvasNodeCtx.fillStyle = 'white';
-				ledsCanvasNodeCtx.textAlign = 'left';
-				ledsCanvasNodeCtx.fillText('Waiting for RGBW64 output', 12, 21);
+	});
+
+	function valid(meta) {
+		return modalOpened && window.imageStreamActive && (!meta ||
+			(meta.generation === window.previewGeneration &&
+			meta.overlay === (window.ledStreamActive ? stage.value : 'none')));
+	}
+
+	function measure(meta, drawn) {
+		if (!meta) return;
+		const now = performance.now();
+		if (!stats || meta.capture < stats.base.capture || meta.sent < stats.base.sent) {
+			stats = {base:meta, start:now, drawn:0, painted:0};
+			return;
+		}
+		stats.drawn += Number(drawn);
+		if (drawn || window.ledStreamActive) stats.painted++;
+		const seconds = (meta.clockUs - stats.base.clockUs) / 1000000;
+		if (seconds < 1 || now <= stats.start) return;
+		const delta = key => Number.isFinite(meta[key]) && Number.isFinite(stats.base[key])
+			? Math.round((meta[key] - stats.base[key]) / seconds) : '–';
+		const browser = n => Math.round(n * 1000 / (now - stats.start));
+		const input = meta.bufferFps > 0 ? 'Capture ' + Math.round(meta.bufferFps) : 'Input ' + delta('capture');
+		meter.textContent = input + ' · JPEG ' + delta('encoded') +
+			' · Video ' + browser(stats.drawn) + ' · Render ' + browser(stats.painted) +
+			' · LED TX ' + delta('sent') + ' fps';
+		if (meta.limit < (Number(rate.value) || 144)) meter.textContent += ' · Limited to ' + meta.limit;
+		meter.title = 'Capture counts observed video buffer changes. Input deliveries ' + delta('capture') +
+			'/s. JPEG encodes · new video draws · preview paints · LED submissions. ' +
+			'Repeated samples ' + delta('repeats') + '/s. Server ' + (meta.ageUs / 1000).toFixed(1) +
+			' ms. JPEG ' + (meta.jpegUs / 1000).toFixed(1) + ' ms.' +
+			(meta.outputAgeMs == null ? '' : ' ICE sample age ' + meta.outputAgeMs + ' ms.');
+		stats = {base:meta, start:now, drawn:0, painted:0};
+	}
+
+	function paintPreview() {
+		animation = 0;
+		const frame = ready;
+		ready = null;
+		if (!frame) return;
+		const {bitmap, meta, blob} = frame;
+		try {
+			if (!valid(meta)) return;
+			if (bitmap) {
+				const w = bitmap.naturalWidth || bitmap.width, h = bitmap.naturalHeight || bitmap.height;
+				if (imageWidth !== w || imageHeight !== h) fitFrame(w, h);
+				imageCanvasNodeCtx.drawImage(bitmap, 0, 0, canvas_width, canvas_height);
+				lastDrawn = blob;
+				videoReady = true;
+			}
+			lastFeedFrame = Date.now();
+			if (meta && window.ledStreamActive) drawOverlay(meta);
+			if (meta) ledsCanvasNodeCtx.canvas.dataset.generation = String(meta.generation);
+			measure(meta, !!bitmap);
+		} finally {
+			bitmap?.close?.();
+			decodeNewest();
+		}
+	}
+
+	async function decodeImage(blob) {
+		if (window.createImageBitmap) {
+			try { return await createImageBitmap(blob); } catch (_) { /* fall through to the image element */ }
+		}
+		const url = URL.createObjectURL(blob);
+		try {
+			const image = new Image();
+			await new Promise((resolve, reject) => {
+				image.onload = resolve;
+				image.onerror = reject;
+				image.src = url;
+			});
+			return image;
+		} finally {
+			URL.revokeObjectURL(url);
+		}
+	}
+
+	async function decodeNewest() {
+		if (!newest || decoding || ready) return;
+		const frame = newest;
+		newest = null;
+		const token = epoch;
+		decoding = true;
+		try {
+			if (!videoReady || frame.blob !== lastDrawn)
+				frame.bitmap = await decodeImage(frame.blob);
+			if (token !== epoch || !valid(frame.meta)) {
+				frame.bitmap?.close?.();
 				return;
 			}
-			const colors = stage.value === 'white' ? result.white.flatMap(w => [w, w, w]) : result.leds;
-			printLedsToCanvas(colors, result.crop);
+			ready = frame;
+			animation = requestAnimationFrame(paintPreview);
+		} catch (_) {
+			// Skip malformed frames. The next valid JPEG can resume immediately.
+		} finally {
+			decoding = false;
+			if (!ready) decodeNewest();
 		}
+	}
+
+	// The WebSocket sends the snapshot immediately before its JPEG. A repeat
+	// references the previous JPEG and can carry a newer physical output.
+	$(window.hyperhdr).on('cmd-ledcolors-preview-update', event => {
+		const meta = event.response.result;
+		header = meta.repeat ? null : meta;
+		if (!valid(meta) || !meta.repeat || !lastBlob) return;
+		newest = {blob:lastBlob, meta};
+		decodeNewest();
 	});
+
+	$(window.hyperhdr).on("cmd-image-stream-frame", event => {
+		const meta = header;
+		header = null;
+		if (!modalOpened) return requestLedImageStop();
+		if (!valid(meta) || (!meta && window.previewGeneration)) return;
+		lastBlob = event.response;
+		newest = {blob:lastBlob, meta};
+		decodeNewest();
+	});
+
+	$(window.hyperhdr).on("cmd-ledcolors-ledstream-update", event => {
+		if (!modalOpened) return requestLedColorsStop();
+		if (!window.imageStreamActive && window.previewGeneration) {
+			pendingOverlay = event.response.result;
+			if (!overlayAnimation) overlayAnimation = requestAnimationFrame(() => {
+				overlayAnimation = 0;
+				if (modalOpened && !window.imageStreamActive && window.ledStreamActive) drawOverlay(pendingOverlay);
+				pendingOverlay = null;
+			});
+		} else if (!window.previewGeneration) drawOverlay(event.response.result);
+	});
+
+	function drawOverlay(result) {
+		if (!window.ledStreamActive || !!result.rgbw !== outputStage() ||
+			!!result.sampling !== (stage.value === 'sampling')) return;
+		if (result.sampling) return drawSampling(result.sampling, result.leds);
+		if (result.rgbw && (!result.leds || result.white?.length !== leds.length)) {
+			ledsCanvasNodeCtx.clear();
+			ledsCanvasNodeCtx.fillStyle = '#333';
+			ledsCanvasNodeCtx.fillRect(5, 5, 172, 24);
+			ledsCanvasNodeCtx.fillStyle = 'white';
+			ledsCanvasNodeCtx.textAlign = 'left';
+			ledsCanvasNodeCtx.fillText('Waiting for RGBW64 output', 12, 21);
+			return;
+		}
+		const colors = stage.value === 'white' ? result.white.flatMap(w => [w, w, w]) : result.leds;
+		printLedsToCanvas(colors, result.crop);
+	}
 
 	
 	$(window.hyperhdr).on("cmd-settings-update",function(event){
