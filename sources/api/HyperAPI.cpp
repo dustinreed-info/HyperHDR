@@ -601,6 +601,16 @@ void HyperAPI::handleCurrentStateCommand(const QJsonObject& message, const QStri
 		QJsonObject result;
 		const QString poll = message["poll"].toString("auto");
 		SAFE_CALL_2_RET(_instanceManager.get(), getAmbilight, QJsonObject, result, quint8, quint8(instance), QString, poll);
+		// Treat pre-LUT calibration samples like the admin-only LED preview.
+		if (!BaseAPI::isAdminAuthorized() || !message["warmChart"].toBool())
+		{
+			auto capture = result.value("capture").toObject();
+			if (capture.contains("warmChart"))
+			{
+				capture.remove("warmChart");
+				result["capture"] = capture;
+			}
+		}
 		if (result.isEmpty()) sendErrorReply("Instance unavailable", command + "-" + subc, tan);
 		else sendSuccessDataReply(QJsonDocument(result), command + "-" + subc, tan);
 	}

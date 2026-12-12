@@ -5,6 +5,7 @@
 #include <led-drivers/InfiniteColorEngineRgbw.h>
 #ifndef R5_BASELINE
 #include <infinite-color-engine/WarmColorAdjustment.h>
+#include <flatbuffers/server/WarmChart.h>
 #endif
 
 using namespace linalg::aliases;
@@ -79,6 +80,60 @@ static void testWarmColors()
 	assert(std::abs(orange.y - .165f) < 1e-6f && std::abs(yellow.y - .6f) < 1e-6f);
 	std::cout << "Warm colors, monotonic green ramps, unchanged white floor and cool colors passed\n";
 }
+
+static void testWarmChart()
+{
+	using namespace FlatBuffersParser;
+	FlatbuffersTransientImage image{};
+	image.width = 384;
+	image.height = 216;
+	image.format = NV12;
+	constexpr int stride = 400;
+	std::vector<uint8_t> y(216 * stride), uv(108 * stride);
+	image.firstPlane = {y.data(), int(y.size()), stride};
+	image.secondPlane = {uv.data(), int(uv.size()), stride};
+	assert(!readWarmChart(image));
+	for (int row = 0; row < 216; ++row)
+		for (int x = 0; x < 384; ++x)
+		{
+			const int patch = row < 108 ? x / 64 : 5 - x / 64;
+			y[row * stride + x] = 80 + patch * 20;
+			uv[(row / 2) * stride + x] = (x & 1 ? 220 : 100) - patch * 16;
+		}
+	const auto chart = readWarmChart(image);
+	assert(chart && (*chart)[0][0] == 80 && (*chart)[5][1] == 20 && (*chart)[2][2] == 188);
+	--image.firstPlane.size;
+	assert(!readWarmChart(image));
+	++image.firstPlane.size;
+	--image.secondPlane.size;
+	assert(!readWarmChart(image));
+	++image.secondPlane.size;
+	image.firstPlane.stride = image.secondPlane.stride = 0x7fffffff;
+	assert(!readWarmChart(image));
+	image.firstPlane.stride = image.secondPlane.stride = stride;
+	image.format = RGB;
+	assert(!readWarmChart(image));
+	image.format = NV12;
+	y[202 * stride + 351] = 130;
+	assert(!readWarmChart(image));
+}
+
+static void testNearBlack()
+{
+	std::vector<uint16_t> frame{0, 128, 129, 256, 127, 1, 255, 0};
+	InfiniteColorEngineRgbw::stabilizeNearBlack(frame);
+	assert((frame == std::vector<uint16_t>{0, 0, 257, 257, 0, 0, 257, 0}));
+	for (int channel = 0; channel < 4; ++channel)
+		for (unsigned level : {257u, 258u, 514u, 65535u})
+		{
+			frame = {22, 66, 133, 250};
+			frame[channel] = level;
+			const auto original = frame;
+			InfiniteColorEngineRgbw::stabilizeNearBlack(frame);
+			assert(frame == original);
+		}
+}
+
 #endif
 
 static void testMixer()
@@ -267,6 +322,8 @@ int main()
 	testGamut();
 	testMotion();
 #ifndef R5_BASELINE
+	testWarmChart();
+	testNearBlack();
 	testWarmColors();
 	testPreview();
 #endif

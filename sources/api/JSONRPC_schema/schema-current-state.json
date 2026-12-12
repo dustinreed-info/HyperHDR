@@ -15,6 +15,7 @@
 		"tan" : {
 			"type" : "integer"
 		},
+		"warmChart": { "type": "boolean" },
 		"poll": {
 			"type": "string",
 			"enum": ["auto", "info", "off"]

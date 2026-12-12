@@ -39,3 +39,32 @@ Run `bash tests/wled-packets/picture.sh --sanitize` for the RGB ramps and white-
 The **Brighter** button lifts midtones in live video and Mapped input by default. Its state is stored in the browser. Toggle it off to view the original colors. Compare a preview RGB reading and a downloaded screenshot before and after toggling. Both should keep the original values. ICE output and White only should keep the same LED colors in either mode.
 
 For an amber comparison, keep orange and yellow reductions fixed. Try a temporary `amberGreenBoost` of 0.06 on a broad amber patch between orange and gold. Its default is zero and the maximum is 0.10. The strongest adjustment adds 6% of the green above the common RGB floor when the green to red ratio above that floor is 1∶2. Check the neighboring orange and yellow patches and a neutral ramp before saving.
+
+## Stabilizing dark edges on 8-bit strips
+
+In Light sources, select WLED, DDP, 16-bit output and ICE RGBW. Enable **Reduce near-black flicker on 8-bit strips (RGBW64)** to try it. The option is off by default. If all four mixed channels are below 257 in 16-bit units, each rounds to 0 or 257 at the midpoint. At or above one full step on any channel the entire pixel retains its original values. The ICE preview uses the same submission buffer. Check black edges from your seat and up close, then watch a slow shadow gradient. Very faint colors can disappear or shift hue. Dithering and power limiting still run on the receiver.
+
+## Comparing the Afterglow chart
+
+Use the six warm stripes from red through yellow across the top and in reverse along the bottom. Hold the chart full screen on the same source, in the same display mode, through both measurements. With Python 3 and websocket-client installed, run these commands on a trusted local network. Replace the URL and instance with your own. Enter the administrator password at the prompt.
+
+```sh
+python3 resources/scripts/afterglow.py --live ws://tv.local:8090/ --instance 1 > before.json
+python3 resources/scripts/afterglow.py --live ws://tv.local:8090/ --instance 1 --before before.json > after.json
+```
+
+Each five-second run uses the active sampling boxes to find the middle of each stripe. The tool checks the mirrored colors, skips the first half second of the stable run and reports median mapped RGB and estimated ICE RGB plus the white drive. The green ratio error is 255 times mapped green divided by mapped red, minus the reference green code. It describes the warm ramp only. Display tone mapping and wall reflection affect the visible result. The two preview streams are asynchronous.
+
+Use `--trace file.ndjson` for a saved trace. Each line contains a JSON array with elapsed seconds, mode (`sampling` or `rgbw`), flat RGB bytes, white bytes or null, applied crop or null, and optionally the sampling boxes when they change. Supply the boxes on the first sampling row. Only uncropped, mirrored references with at least five paired samples after warm-up qualify.
+
+### Experimental HDR recovery
+
+For compatible PicCap NV12 input, an administrator can request `warmChart: true` on `current-state / ambilight`. When the mirrored ramp matches, the live report includes six YUV samples taken before tone mapping. Use the same HDR10 playback path and the actual LUT used to produce the report. An offline LED trace alone cannot supply those measurements.
+
+```sh
+python3 resources/scripts/hdr_orange.py current.3d trial.3d --strength 0 --afterglow before.json
+```
+
+This writes a new uncompressed file. A strength of zero skips the separate orange lift. The optional recovery uses the measured red, vermilion and orange chroma angles to set a green floor near clipped vermilion. It rejects indistinguishable anchors and a mismatched source table. The HDR RGB and plain YUV tables remain byte-identical. Keep the previous LUT, compare the result with the chart and real scenes, and check saturated reds and skin tones before retaining any override. No profile is installed by the script.
+
+Run `python3 tests/wled-packets/test_afterglow.py` and `python3 tests/wled-packets/test_hdr_orange.py` for the offline checks.

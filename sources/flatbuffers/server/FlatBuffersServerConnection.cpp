@@ -28,6 +28,8 @@
 
 #include <flatbuffers/server/FlatBuffersServerConnection.h>
 #include <flatbuffers/parser/FlatBuffersParser.h>
+#include <flatbuffers/server/WarmChart.h>
+#include <QJsonArray>
 using namespace FlatBuffersParser;
 
 // qt
@@ -215,6 +217,13 @@ void FlatBuffersServerConnection::readyRead()
 							sample["peak"] = double(flatImage.capturePeakMs);
 							sample["peakAge"] = double(flatImage.capturePeakAgeMs);
 						}
+					}
+					if (const auto chart = readWarmChart(flatImage))
+					{
+						QJsonArray patches;
+						for (const auto& patch : *chart)
+							patches.append(QJsonArray{patch[0], patch[1], patch[2]});
+						sample["warmChart"] = patches;
 					}
 					emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, sample);
 				}
