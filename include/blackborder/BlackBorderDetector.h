@@ -34,6 +34,7 @@ namespace hyperhdr
 		BlackBorder process_osd(const Image<ColorRgb>& image) const;
 		BlackBorder process_letterbox(const Image<ColorRgb>& image) const;
 		BlackBorder process_subtitle(const Image<ColorRgb>& image) const;
+		bool isDarkFrame(const Image<ColorRgb>& image) const;
 		bool detachedBand(const Image<ColorRgb>& image, bool bottom, int start, int limit, const BlackBorder& bounds) const;
 		void setSubtitleScanlines(const std::vector<int>& top, const std::vector<int>& bottom);
 

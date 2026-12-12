@@ -1,4 +1,5 @@
 #include <blackborder/BlackBorderDetector.h>
+#include <chrono>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -43,6 +44,12 @@ namespace hyperhdr
 {
 	struct BlackBorderProcessor
 	{
+		struct Clock : std::chrono::steady_clock
+		{
+			static inline time_point current{};
+			static time_point now() { return current; }
+		};
+		Clock::time_point _holdCropUntil{};
 		unsigned _unknownSwitchCnt = 600, _borderSwitchCnt = 15, _maxInconsistentCnt = 10, _blurRemoveCnt = 2;
 		std::string _detectionMode = "subtitle";
 		BlackBorderDetector detector{0.05};
@@ -111,6 +118,31 @@ void testTransitions()
 	run("classic initial", classic, 25, 0, 0, 50, 50);
 	for (int i = 0; i < 40; ++i) processor.process(icons);
 	run("classic to portrait", icons, 12, 0, 0, 133, 133);
+
+	using Clock = hyperhdr::BlackBorderProcessor::Clock;
+	processor.reset();
+	run("before fade", full, 1, 0, 0);
+	for (int i = 0; i < 12; ++i) processor.process(classic);
+	run("fade resets pending crop", dark, 1, 0, 0);
+	Clock::current += std::chrono::milliseconds(700);
+	run("continued fade", dark, 1, 0, 0);
+	Clock::current += std::chrono::milliseconds(749);
+	run("post-fade shadows", classic, 80, 0, 0);
+	++checks;
+	if (processor._detected.effectiveLeft() != 48) ++failures;
+	Clock::current += std::chrono::milliseconds(1);
+	run("new bars still need confirmation", classic, 14, 0, 0);
+	for (int i = 0; i < 25; ++i) processor.process(classic);
+	run("real 4:3 after fade", classic, 1, 0, 0, 50, 50);
+	run("new letterbox cannot use fast uncrop", bars, 3, 0, 0, 50, 50);
+	run("expand pillarbox first", bars, 4, 0, 0);
+	for (int i = 0; i < 35; ++i) processor.process(bars);
+	run("confirm letterbox", bars, 1, 27, 27);
+	run("second fade", dark, 1, 27, 27);
+	processor.reset();
+	run("reset clears hold", full, 1, 0, 0);
+	for (int i = 0; i < 35; ++i) processor.process(bars);
+	run("new stream", bars, 1, 27, 27);
 }
 
 int main()

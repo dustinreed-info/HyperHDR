@@ -4,6 +4,7 @@
 	#include <QJsonObject>
 #endif
 
+#include <chrono>
 #include <utils/Logger.h>
 #include <utils/settings.h>
 #include <utils/Components.h>
@@ -40,6 +41,8 @@ namespace hyperhdr
 
 	private:
 		bool updateBorder(const BlackBorder& newDetectedBorder);
+		using Clock = std::chrono::steady_clock;
+		Clock::time_point _holdCropUntil{};
 		bool _enabled;
 		unsigned _unknownSwitchCnt;
 		unsigned _borderSwitchCnt;

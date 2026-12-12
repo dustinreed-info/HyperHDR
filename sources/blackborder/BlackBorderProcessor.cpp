@@ -106,6 +106,7 @@ void BlackBorderProcessor::setEnabled(bool enable)
 
 void BlackBorderProcessor::reset()
 {
+	_holdCropUntil = {};
 	_currentBorder = _previousDetectedBorder = _detected = BlackBorder{true, -1, -1};
 	_consistentCnt = 0;
 	_inconsistentCnt = _maxInconsistentCnt;
@@ -334,7 +335,17 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 		// A frame too dark to measure does not contradict known bars: keep the crop instead of
 		// counting towards an unknown border, so dark scenes don't expose subtitles in the bar.
 		if (imageBorder.unknown && !_currentBorder.unknown)
+		{
+			if (_borderDetector->isDarkFrame(image))
+			{
+				// Shadows can look like new bars as the picture fades back in.
+				// Drop pre-fade evidence and time the hold independently of frame rate.
+				_holdCropUntil = Clock::now() + std::chrono::milliseconds(750);
+				_previousDetectedBorder = _currentBorder;
+				_consistentCnt = _inconsistentCnt = 0;
+			}
 			return false;
+		}
 	}
 	if (_detectionMode != "subtitle") _detected = imageBorder;
 	if (_detectionMode == "subtitle" && !imageBorder.unknown && !_currentBorder.unknown)
@@ -359,6 +370,22 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 		if (bottom > 0) bottom += _blurRemoveCnt;
 		if (left > 0) left += _blurRemoveCnt;
 		if (right > 0) right += _blurRemoveCnt;
+		if (_detectionMode == "subtitle" && !_currentBorder.unknown)
+		{
+			// A shrinking edge must never fast-track a new crop on another edge.
+			// Expand first, then require a stable measurement for new bars.
+			const bool expanding = top < _currentBorder.effectiveTop() || bottom < _currentBorder.effectiveBottom()
+				|| left < _currentBorder.effectiveLeft() || right < _currentBorder.effectiveRight();
+			if (expanding || Clock::now() < _holdCropUntil)
+			{
+				if (left > _currentBorder.effectiveLeft() || right > _currentBorder.effectiveRight())
+					imageBorder.portrait = _currentBorder.portrait;
+				top = std::min(top, _currentBorder.effectiveTop());
+				bottom = std::min(bottom, _currentBorder.effectiveBottom());
+				left = std::min(left, _currentBorder.effectiveLeft());
+				right = std::min(right, _currentBorder.effectiveRight());
+			}
+		}
 		imageBorder.topSize = top;
 		imageBorder.bottomSize = bottom;
 		imageBorder.leftSize = left;

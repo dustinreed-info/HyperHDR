@@ -25,6 +25,21 @@ uint8_t BlackBorderDetector::calculateThreshold(double threshold)
 	return blackborderThreshold;
 }
 
+// An inconclusive border scan alone doesn't imply a fade. Check the interior
+// too, using a bounded grid only on frames without a measurable edge.
+bool BlackBorderDetector::isDarkFrame(const Image<ColorRgb>& image) const
+{
+	const unsigned width = image.width(), height = image.height();
+	if (!width || !height)
+		return false;
+	constexpr unsigned samples = 12;
+	for (unsigned row = 0; row < samples; ++row)
+		for (unsigned col = 0; col < samples; ++col)
+			if (!isBlack(image((2 * col + 1) * width / (2 * samples), (2 * row + 1) * height / (2 * samples))))
+				return false;
+	return true;
+}
+
 bool BlackBorder::operator== (const BlackBorder& other) const
 {
 	if (unknown)

@@ -33,3 +33,7 @@ Existing Letterbox mode:
 Subtitles mode with custom top scan positions:
 
 ![Subtitles settings](screenshots/subtitles.png)
+
+## Fade and aspect transitions
+
+Subtitle mode checks a sparse interior grid when an existing crop becomes unmeasurable. After a dark frame it holds new inward crops for 750 ms and discards pre-fade evidence. An edge can still reopen during the hold. If one bar shrinks while another grows, expansion happens first and the new crop requires the normal acquisition delay. A simulated monotonic clock tests the hold boundary, repeated fades, reset, and transitions between pillarbox and letterbox.
