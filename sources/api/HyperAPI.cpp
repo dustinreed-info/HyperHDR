@@ -869,6 +869,7 @@ void HyperAPI::handleComponentStateCommand(const QJsonObject& message, const QSt
 
 void HyperAPI::handleIncomingColors(const QVector<ColorRgb>& ledValues)
 {
+	if (_rgbwPreview || !_ledStreamTimer->isActive()) return;
 	_currentLedValues = ledValues;
 
 	if (_ledStreamTimer->interval() != _colorsStreamingInterval)
@@ -877,7 +878,17 @@ void HyperAPI::handleIncomingColors(const QVector<ColorRgb>& ledValues)
 
 void HyperAPI::handleLedColorsTimer()
 {
-	streamLedcolorsUpdate(_currentLedValues);
+	if (!_rgbwPreview)
+	{
+		streamLedcolorsUpdate(_currentLedValues);
+		return;
+	}
+	QJsonObject preview;
+	if (_hyperhdr && BaseAPI::isAdminAuthorized())
+		SAFE_CALL_0_RET(_hyperhdr.get(), rgbwPreview, QJsonObject, preview);
+	preview["rgbw"] = true;
+	_streaming_leds_reply["result"] = preview;
+	emit SignalCallbackJsonMessage(_streaming_leds_reply);
 }
 
 void HyperAPI::handleLedColorsCommand(const QJsonObject& message, const QString& command, int tan)
@@ -890,16 +901,25 @@ void HyperAPI::handleLedColorsCommand(const QJsonObject& message, const QString&
 
 	if (subcommand == "ledstream-start")
 	{
+		const bool rgbw = message["rgbw"].toBool(false);
+		if (rgbw && !BaseAPI::isAdminAuthorized())
+		{
+			sendErrorReply("No Authorization", command, tan);
+			return;
+		}
+		_rgbwPreview = rgbw;
+		_currentLedValues.clear();
 		_streaming_leds_reply["success"] = true;
 		_streaming_leds_reply["command"] = command + "-ledstream-update";
 		_streaming_leds_reply["tan"] = tan;
 
-		subscribeFor("leds-colors");
+		subscribeFor("leds-colors", _rgbwPreview);
 
 		if (!_ledStreamTimer->isActive() || _ledStreamTimer->interval() != _colorsStreamingInterval)
 			_ledStreamTimer->start(_colorsStreamingInterval);
 
-		QUEUE_CALL_0(_hyperhdr.get(), update);
+		if (!_rgbwPreview)
+			QUEUE_CALL_0(_hyperhdr.get(), update);
 	}
 	else if (subcommand == "ledstream-stop")
 	{

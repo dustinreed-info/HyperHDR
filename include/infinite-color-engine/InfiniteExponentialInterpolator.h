@@ -14,7 +14,7 @@
 class InfiniteExponentialInterpolator : public InfiniteInterpolator
 {
 public:
-	InfiniteExponentialInterpolator();
+	explicit InfiniteExponentialInterpolator(float motionResponse = 0.5f);
 
 	void setTargetColors(std::vector<linalg::aliases::float3>&& new_rgb_targets, long long startTimeMs, bool debug = false) override;
 	void updateCurrentColors(long long currentTimeMs, float minBrightness) override;
@@ -33,6 +33,8 @@ private:
 	std::vector<linalg::aliases::float3> _exactTargetRGB;
 	std::optional<std::vector<linalg::aliases::float3>> _cachedOutputRGB;
 
+	std::vector<float> _motion;
+	float _motionResponse;
 	float _initialDuration = 150.0f;
 	float _tau  = 150.0f;
 	long long _startAnimationTimeMs = 0;

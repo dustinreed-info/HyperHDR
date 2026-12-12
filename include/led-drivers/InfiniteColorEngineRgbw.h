@@ -19,7 +19,13 @@ public:
 
 private:
 	template<bool CustomWhiteTemp>
-	linalg::aliases::byte4 encodeRgbwFrame(const linalg::aliases::float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invWhiteMixerMian255, const float whiteMixerThreshold255, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, const linalg::aliases::float3& invWhitePointRgb, LedString::ColorOrder colorOrder);
+	linalg::aliases::byte4 encodeRgbwFrame(const linalg::aliases::float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invRamp, const float whiteMixerThreshold255, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, const linalg::aliases::float3& invWhitePointRgb, LedString::ColorOrder colorOrder);
 
+	// The slow path reuses the encoded bytes for an unchanged input.
+	linalg::aliases::float3 _lastWhitePoint{ 0.0f };
+	float _lastThreshold = -1.0f;
+	float _lastIntensity = 0.0f;
+	LedString::ColorOrder _lastOrder = LedString::ColorOrder::ORDER_RGB;
+	bool _lastHighRefresh = false;
 	std::vector<LEDState> states;
 };

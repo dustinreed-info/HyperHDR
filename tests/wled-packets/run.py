@@ -31,6 +31,8 @@ method = (
 ) + extract_method(source, "int DriverNetWled::writeFiniteColors(")
 ice_src = (root / "sources/led-drivers/InfiniteColorEngineRgbw.cpp").read_text()
 ice_body = ice_src[ice_src.index("namespace {"):]
+ice_header = (root / "include/led-drivers/InfiniteColorEngineRgbw.h").read_text()
+ice_class = ice_header[ice_header.index("class InfiniteColorEngineRgbw"):]
 _tmpdir = tempfile.TemporaryDirectory(prefix="hyperhdr-wled-packets-")
 build = Path(_tmpdir.name)
 harness = r'''
@@ -58,21 +60,7 @@ struct Datagram { unsigned size = 0; std::array<uint8_t, 1472> data{}; };
 namespace LedString {
 enum class ColorOrder { ORDER_RGB, ORDER_BGR, ORDER_RBG, ORDER_GRB, ORDER_GBR, ORDER_BRG };
 }
-class InfiniteColorEngineRgbw {
-	struct LEDState {
-		linalg::aliases::float3 error = linalg::aliases::float3{ 0.0f };
-		linalg::aliases::float3 last_input = linalg::aliases::float3{ -1.0f };
-		linalg::aliases::byte4 last_sent_bytes = linalg::aliases::byte4{ uint8_t(0) };
-		int8_t flow_control = 0;
-	};
-public:
-	void renderRgbwFrame(const std::vector<linalg::aliases::float3>& infiniteColors, const int currentInterval, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint8_t>& output, size_t writeIndex, LedString::ColorOrder colorOrder);
-	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder) const;
-private:
-	template<bool CustomWhiteTemp>
-	linalg::aliases::byte4 encodeRgbwFrame(const linalg::aliases::float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invWhiteMixerMian255, const float whiteMixerThreshold255, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, const linalg::aliases::float3& invWhitePointRgb, LedString::ColorOrder colorOrder);
-	std::vector<LEDState> states;
-};
+''' + ice_class + r'''
 using namespace linalg::aliases;
 ''' + ice_body + r'''
 class DriverNetWled {

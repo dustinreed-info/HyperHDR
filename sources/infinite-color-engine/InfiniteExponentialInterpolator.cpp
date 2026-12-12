@@ -46,7 +46,10 @@
 
 using namespace linalg::aliases;
 
-InfiniteExponentialInterpolator::InfiniteExponentialInterpolator() = default;
+InfiniteExponentialInterpolator::InfiniteExponentialInterpolator(float motionResponse)
+	: _motionResponse(std::clamp(motionResponse, 0.0f, 1.0f))
+{
+}
 
 void InfiniteExponentialInterpolator::setTransitionDuration(float durationMs)
 {
@@ -94,12 +97,34 @@ void InfiniteExponentialInterpolator::setTargetColors(std::vector<float3>&& new_
 	if (_currentColorsRGB.size() != new_rgb_targets.size() || _targetColorsRGB.size() != new_rgb_targets.size())
 	{
 		_lastUpdate = startTimeMs;
+		_motion.assign(new_rgb_targets.size(), 0.0f);
 		_currentColorsRGB = new_rgb_targets;
 		_targetColorsRGB = std::move(new_rgb_targets);
 		_isAnimationComplete = true;
 	}
 	else
 	{
+		// Require two consecutive targets on the same side of the current
+		// output. A one-frame specular flash, reversal or noise around a
+		// stationary color must not get the extra acceleration.
+		const bool consecutive = startTimeMs > _startAnimationTimeMs && startTimeMs - _startAnimationTimeMs <= 100;
+		if (consecutive && _motionResponse > 0.0f)
+		{
+			const float low = _perceptualSpace ? 0.08f : 0.12f;
+			const float high = _perceptualSpace ? 0.28f : 0.40f;
+			const float invSpan = 1.0f / (high * high - low * low);
+			for (size_t i = 0; i < _motion.size(); ++i)
+			{
+				const float3 prev = _targetColorsRGB[i] - _currentColorsRGB[i];
+				const float3 next = new_rgb_targets[i] - _currentColorsRGB[i];
+				const float evidence = std::min({ linalg::dot(prev, next), linalg::length2(prev), linalg::length2(next) });
+				const float t = std::clamp((evidence - low * low) * invSpan, 0.0f, 1.0f);
+				_motion[i] = _motionResponse * t * t * (3.0f - 2.0f * t);
+			}
+		}
+		else
+			std::fill(_motion.begin(), _motion.end(), 0.0f);
+
 		if (_sceneCutBoost > 0.001f && _targetColorsRGB.size() >= 4)
 		{
 			const size_t n = _targetColorsRGB.size();
@@ -152,6 +177,7 @@ void InfiniteExponentialInterpolator::resetState() {
 	_isAnimationComplete = true;
 	_lastUpdate = 0;
 	_currentColorsRGB.clear();
+	_motion.clear();
 	_targetColorsRGB.clear();
 	_exactTargetRGB.clear();
 	_cachedOutputRGB.reset();
@@ -181,7 +207,10 @@ void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeM
 	// limits[1] = 32/255  => stary limitMid
 	// limits[2] = 60/255  => stary limitMax
 
-	auto computeChannelVec = [&](float3& cur, const float3& diff) -> bool {
+	// Two additional exponential steps at full response. Using elapsed
+	// time here keeps acceleration bounded through delayed output ticks.
+	const float extra = kOrg * (2.0f - kOrg);
+	auto computeChannelVec = [&](float3& cur, const float3& diff, float motion) -> bool {
 		constexpr float FINISH_COMPONENT_THRESHOLD = 0.0013732906f / 10.f;
 
 		float val = linalg::maxelem(linalg::abs(diff));
@@ -198,11 +227,12 @@ void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeM
 				(val < limits[2]) ? 1 :         // limitMax (60)     => używa kMid
 				0;                              // powyżej limitMax  => używa kMin
 
+			const float gain = aspectK[idx] + (1.0f - aspectK[idx]) * extra * motion;
 			const float3 minLimits = _perceptualSpace ? float3{ 0.0f, -0.5f, -0.5f } : float3{ 0.0f, 0.0f, 0.0f };
 			const float3 maxLimits = _perceptualSpace ? float3{ 1.0f,  0.5f,  0.5f } : float3{ 1.0f, 1.0f, 1.0f };
 			for (int i = 0; i < 3; ++i)
 			{
-				cur[i] = std::clamp(cur[i] + aspectK[idx] * diff[i], minLimits[i], maxLimits[i]);
+				cur[i] = std::clamp(cur[i] + gain * diff[i], minLimits[i], maxLimits[i]);
 			}
 			return true;
 		}
@@ -210,14 +240,11 @@ void InfiniteExponentialInterpolator::updateCurrentColors(long long currentTimeM
 
 	_isAnimationComplete = true;
 
-	for (auto cur = _currentColorsRGB.begin(), tgt = _targetColorsRGB.begin();
-		cur != _currentColorsRGB.end() && tgt != _targetColorsRGB.end();
-		++cur, ++tgt)
+	for (size_t i = 0; i < _currentColorsRGB.size(); ++i)
 	{
-		if (computeChannelVec(*cur, *tgt - *cur)) // jeśli true => kolor jeszcze nie doszedł do target
-		{
+		auto& current = _currentColorsRGB[i];
+		if (computeChannelVec(current, _targetColorsRGB[i] - current, _motion[i]))
 			_isAnimationComplete = false;
-		}
 	}
 
 	_cachedOutputRGB.reset();

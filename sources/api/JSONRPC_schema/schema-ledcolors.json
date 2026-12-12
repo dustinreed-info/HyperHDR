@@ -15,6 +15,10 @@
 			"required" : true,
 			"enum" : ["ledstream-stop","ledstream-start","testled","imagestream-start","imagestream-stop"]
 		},
+		"rgbw": {
+			"type": "boolean",
+			"required": false
+		},
 		"oneshot": {
 			"type" : "bool"
 		},

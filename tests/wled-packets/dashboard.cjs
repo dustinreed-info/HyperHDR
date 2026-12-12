@@ -25,7 +25,7 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
           address:"private.invalid", input:{age:4,gaps:n,lastGap:141,peak:n?2500:0,peakAge:700,received:k*60,processed:k*60}, crop:{enabled:true,detected:[25,25,0,0],applied:[27,27,0,0]},
           capture:{age:450,session:window.session || 7,skipped:n,waits:n,lastWait:91,gaps:n,lastGap:92,format:'NV12',fps:60,width:384,height:216,source:'Video',restarts:0,errors:0},
           output:{sent:k*120,errors:0,gaps:n,lastGap:250,age:window.paused ? 1400 : 2},
-          controller:{uptime:window.reboot?1:50+k,callback:timing,locked:timing,present:timing,
+          controller:{uptime:window.reboot?1:50+k,callback:timing,locked:timing,present:window.legacy ? undefined : {...timing, n:k*63},
             gaps:n,lastGap:517,age:window.stale?9000:window.freeze?500:1,discard:n,lockMiss:n,drop:n,sampleAge:window.stale?5000:400,active:true,rx:k*120,push:k*120,format:'RGBW64',fallback:true,fps:132}}};
       };
     });
@@ -35,7 +35,7 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await page.click('summary');
     await page.waitForFunction(() => calls >= 2);
     const panel = page.locator('details');
-    for (const label of ['384 × 216','RGBW64','8-bit fallback','27 / 27','132 LED','PUSH/s']) assert.ok((await panel.innerText()).includes(label));
+    for (const label of ['384 × 216','RGBW64','8-bit fallback','27 / 27','132 LED','PUSH/s','fresh frames/s']) assert.ok((await panel.innerText()).includes(label));
     await page.evaluate(() => { window.stall = true; window.paused = true; });
     const events = page.locator('[data-events]');
     await page.waitForFunction(() => document.querySelector('[data-events]').innerText.includes('ongoing'));
@@ -63,6 +63,13 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     assert.equal(measured.time - measured.peaks.present.time, 1100);
     assert.equal(samples[0].sent, null);
     assert.equal(samples.at(-2).pushAge, null);
+    assert.equal(samples[0].presented, null);
+    assert.equal(samples[1].refresh, 132);
+    assert.ok(Math.abs(samples[1].presented / samples[1].push - 63/120) < 0.01);
+    assert.equal(samples.at(-2).presented, null);
+    assert.equal(samples.at(-2).refresh, null);
+    assert.equal(samples.at(-1).presented, null);
+    assert.ok((await page.locator('[data-line="presented"]').getAttribute('d')).includes('L'));
     assert.ok(rows.find(r => r.stage === 'Status query' && r.state === 'recovered'));
     assert.ok(rows.find(r => r.stage === 'DDP output' && r.state === 'recovered'));
     assert.ok((await page.locator('[data-line="sent"]').getAttribute('d')).includes('L'));
@@ -72,6 +79,11 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await page.waitForFunction(() => document.querySelector('[data-events]').innerText.includes('Controller restarted'));
     assert.match((await events.innerText()), /No PUSH[^\n]*recovery unknown/);
     assert.doesNotMatch((await events.innerText()), /No PUSH[^\n]*recovered/);
+    const controller = page.locator('[data-stage="controller"]');
+    assert.ok((await controller.innerText()).includes('– fresh frames/s'));
+    await page.evaluate(() => window.legacy = true);
+    await page.waitForFunction(() => document.querySelector('[data-timing] tr:last-child td:last-child').textContent === '–');
+    assert.ok((await controller.innerText()).includes('– fresh frames/s'));
     await page.evaluate(() => window.currentHyperHdrInstance = 0);
     await page.getByText('Unconfigured').waitFor();
     assert.ok(!(await panel.innerText()).includes('RGBW64'));

@@ -70,6 +70,7 @@ public slots:
 	bool clear(int priority, bool forceClearAll = false);
 	QJsonObject getAverageColor();
 	QJsonObject getAmbilight(QString poll);
+	QJsonObject rgbwPreview() const;
 	bool hasPriority(int priority);
 	hyperhdr::Components getComponentForPriority(int priority);
 	hyperhdr::Components getCurrentPriorityActiveComponent();

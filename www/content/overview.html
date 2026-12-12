@@ -25,15 +25,17 @@
 							</select>
 						</label>
 						<small class="d-block text-muted" data-history>Collecting while open</small>
-						<svg viewBox="0 0 480 54" style="display:block;width:100%;height:72px" preserveAspectRatio="none" role="img" aria-label="Processed frames, local submissions and received PUSH packets per second">
+						<svg viewBox="0 0 480 54" style="display:block;width:100%;height:72px" preserveAspectRatio="none" role="img" aria-label="Processed frames, local submissions, PUSH packets, fresh frames and LED refreshes per second">
 							<path stroke="currentColor" stroke-opacity=".18" d="M0 1H480 M0 27H480 M0 53H480"/>
 							<g stroke-width="2" fill="none">
+								<path stroke="#808891" data-line="refresh" stroke-dasharray="2 3"/>
 								<path stroke="#168e75" data-line="processed"/>
 								<path stroke="#3985d8" data-line="sent"/>
 								<path stroke="#cd8121" data-line="push" stroke-dasharray="4 2"/>
+								<path stroke="#b74896" data-line="presented" stroke-dasharray="7 3"/>
 							</g>
 						</svg>
-						<small><span style="color:#168e75">━ Processed</span> · <span style="color:#3985d8">━ Submitted</span> · <span style="color:#cd8121">┄ PUSH</span> per second</small>
+						<small><span style="color:#168e75">━ Processed</span> · <span style="color:#3985d8">━ Submitted</span> · <span style="color:#cd8121">┄ PUSH</span> · <span style="color:#b74896">┄ Fresh frames</span> · <span style="color:#808891">··· LED refresh</span> per second</small>
 						<div class="table-responsive mt-2">
 							<table class="table table-sm mb-0" style="font-variant-numeric:tabular-nums">
 								<thead><tr><th>Stage</th><th>Worst gap</th><th>Ended</th><th>p95</th><th>p99</th><th>Max</th></tr></thead>
@@ -44,7 +46,7 @@
 						<small class="d-block text-muted">Worst gaps over 50 ms use the selected window and estimated local times. The last three columns show WLED intervals since boot in ms. Percentiles use histogram upper bounds. Presentation counts fresh frames handed to the LED buses.</small>
 						<ol class="mt-2 mb-0 ps-3" style="max-height:12rem;overflow:auto" data-events></ol>
 					</div>
-					<small class="d-block mt-3 border-top pt-2 text-muted">Borders in pixels, top / bottom / left / right. LED refresh includes dithering. Late packets are sequence rejects. Intervals over 50 ms are counted at each stage. Each sample shows the latest duration. Network loss is unknown.</small>
+					<small class="d-block mt-3 border-top pt-2 text-muted">Borders in pixels, top / bottom / left / right. Fresh frames count new data sent to the LED buses. LED refresh includes dither repeats. Late packets are sequence rejects. Intervals over 50 ms are counted at each stage. Each sample shows the latest duration. Network loss is unknown.</small>
 				</div>
 			</details>
 			<div id="dash_intro">

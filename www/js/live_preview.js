@@ -14,6 +14,26 @@ $(document).ready(function() {
 	var lC = false;
 	var twoDPaths = [];
 	var lastFeedFrame = Date.now();
+	var feedTimer, pendingImage;
+	const stage = document.getElementById('leds_stage');
+
+	function configureStage(device = window.serverConfig?.device) {
+		stage.hidden = !(device?.type === 'wled' && device.useDdp && device.ddp16bit && device.enable_ice_rgbw);
+		stage.classList.toggle('d-inline-block', !stage.hidden);
+		if (stage.hidden && stage.value !== 'input') {
+			stage.value = 'input';
+			if (modalOpened && window.ledStreamActive) startColors();
+		}
+	}
+
+	function startColors() {
+		ledsCanvasNodeCtx.clear();
+		requestLedColorsStart(stage.value !== 'input');
+	}
+
+	stage.addEventListener('change', function() {
+		if (modalOpened && window.ledStreamActive) startColors();
+	});
 	var toggleLedsNum = false;
 
 	CanvasRenderingContext2D.prototype.clear = function(){
@@ -59,27 +79,21 @@ $(document).ready(function() {
 		return path;
 	};
 
-	function takeCareButton(force = false)
-	{
-		if($("#live_preview_dialog").outerWidth() < 550 || force)
-		{
-			$('#vid_btn_1').text($.i18n('main_ledsim_btn_toggleleds').substring(0,4));
-			$('#vid_btn_2').text($.i18n('main_ledsim_btn_togglelednumber').substring(0,4));
-			$('#vid_btn_3').text($.i18n('main_ledsim_btn_togglelivevideo').substring(0,4));
-			$('#vid_btn_4').text($.i18n('main_ledsim_btn_screenshot').substring(0,4));
-		}
-		else
-		{			
-			$('#vid_btn_1').text($.i18n('main_ledsim_btn_toggleleds'));
-			$('#vid_btn_2').text($.i18n('main_ledsim_btn_togglelednumber'));
-			$('#vid_btn_3').text($.i18n('main_ledsim_btn_togglelivevideo'));
-			$('#vid_btn_4').text($.i18n('main_ledsim_btn_screenshot'));
-		}
-	};
+	function takeCareButton() {
+		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 550 : 680);
+		const labels = ['toggleleds', 'togglelednumber', 'togglelivevideo', 'screenshot'];
+		labels.forEach((key, i) => {
+			const text = $.i18n('main_ledsim_btn_' + key);
+			const label = $('#vid_btn_' + (i + 1));
+			label.text(text).toggleClass('visually-hidden', compact);
+			label.parent().attr({'title': text, 'aria-label': text});
+		});
+	}
 
 	function getReady()
 	{
 		leds = window.serverConfig.leds;
+		configureStage();
 
 		if(getStorage('ledsim_width') != null)
 		{
@@ -108,15 +122,21 @@ $(document).ready(function() {
 					lC = true;
 				}
 				modalOpened = true;
+				configureStage();
+				takeCareButton();
 
 				if($('#leds_toggle').hasClass('btn-success'))
-					requestLedColorsStart();
+					startColors();
 
-				if($('#leds_toggle_live_video').hasClass('btn-success'))
+				if($('#leds_toggle_live_video').hasClass('btn-success')) {
+					lastFeedFrame = Date.now();
 					requestLedImageStart();
+					feedWatcher();
+				}
 			},
 			closed: function (e) {
 				modalOpened = false;
+				stopFeed();
 				requestLedColorsStop();
 				requestLedImageStop();
 			},
@@ -148,6 +168,7 @@ $(document).ready(function() {
 		
 		$(window.hyperhdr).on("cmd-config-getconfig",function(event){
 			leds = event.response.info.leds;
+			configureStage(event.response.info.device);
 			updateLedLayout();
 		});
 
@@ -161,7 +182,7 @@ $(document).ready(function() {
 					}
 					if ( $('#leds_toggle').hasClass("btn-success"))
 					{
-						requestLedColorsStart();					
+						startColors();
 					}
 				}
 			}, 500);
@@ -217,8 +238,8 @@ $(document).ready(function() {
 		for(var idx=0; idx<leds.length; idx++)
 		{
 			var led = leds[idx];
-
-			ledsCanvasNodeCtx.fillStyle = (useColor) ?  "rgba("+colors[cPos]+","+colors[cPos+1]+","+colors[cPos+2]+",0.75)"  : "hsla("+(idx*360/leds.length)+",100%,50%,0.75)";
+			const opacity = stage.value === 'input' ? 0.75 : 1;
+			ledsCanvasNodeCtx.fillStyle = (useColor) ? "rgba("+colors[cPos]+","+colors[cPos+1]+","+colors[cPos+2]+","+opacity+")"  : "hsla("+(idx*360/leds.length)+",100%,50%,0.75)";
 			ledsCanvasNodeCtx.fill(twoDPaths[idx]);
 			ledsCanvasNodeCtx.stroke(twoDPaths[idx]);
 
@@ -257,7 +278,7 @@ $(document).ready(function() {
 		}
 		else
 		{
-			requestLedColorsStart();
+			startColors();
 		}
 	});
 
@@ -270,7 +291,7 @@ $(document).ready(function() {
 		setClassByBool('#leds_toggle_live_video', window.imageStreamActive, "btn-danger", "btn-success");
 		if ( window.imageStreamActive )
 		{
-			lastFeedFrame = Date.now();
+			stopFeed();
 			requestLedImageStop();
 			resetImage();
 		}
@@ -329,48 +350,45 @@ $(document).ready(function() {
 		ledsCanvasNodeCtx = document.getElementById("leds_preview_canv").getContext("2d");
 		ledsCanvasNodeCtx.strokeStyle = "rgb(80,80,80)";
 		create2dPaths();
-		printLedsToCanvas();
+		if (stage.value === "input") printLedsToCanvas();
 		resetImage();
 	};
 
 
-	function feedWatcher()
-	{
-		setTimeout(function(){
-			if ( window.imageStreamActive )
-			{
-				var delta = Date.now() - lastFeedFrame;
-				if (delta > 2000 && delta < 7000)
-					resetImage();
+	function stopFeed() {
+		clearInterval(feedTimer);
+		if (pendingImage) {
+			URL.revokeObjectURL(pendingImage.src);
+			pendingImage.onload = pendingImage.onerror = null;
+			pendingImage = null;
+		}
+	}
 
-				feedWatcher();
-			};
+	function feedWatcher() {
+		clearInterval(feedTimer);
+		feedTimer = setInterval(function() {
+			if (!window.imageStreamActive || !modalOpened) return stopFeed();
+			if (Date.now() - lastFeedFrame > 2000) resetImage();
 		}, 2000);
-	};
+	}
 
+	$(window.hyperhdr).on("cmd-image-stream-frame", function(event) {
+		if (!modalOpened) return requestLedImageStop();
+		if (!window.imageStreamActive || pendingImage) return;
 
-	$(window.hyperhdr).on("cmd-image-stream-frame",function(event){
-		if (!modalOpened)
-		{
-			requestLedImageStop();
-		}
-		else if (window.imageStreamActive)
-		{
+		// Bound decoding to one frame and release each blob on every exit path.
+		const image = pendingImage = new Image();
+		const url = URL.createObjectURL(event.response);
+		image.onload = image.onerror = function(e) {
+			URL.revokeObjectURL(url);
+			pendingImage = null;
+			if (e.type !== 'load' || !modalOpened || !window.imageStreamActive) return;
 			lastFeedFrame = Date.now();
-
-			var imageData = (event.response);			
-			var image = new Image();
-
-			image.onload = function() {
-			    imageCanvasNodeCtx.drawImage(image, 0, 0, canvas_width, canvas_height);
-			};			
-
-			var urlCreator = window.URL || window.webkitURL;
-			image.src = urlCreator.createObjectURL(imageData);
-		}
+			imageCanvasNodeCtx.drawImage(image, 0, 0, canvas_width, canvas_height);
+		};
+		image.src = url;
 	});
 
-	
 	$(window.hyperhdr).on("cmd-ledcolors-ledstream-update",function(event){
 		if (!modalOpened)
 		{
@@ -378,7 +396,19 @@ $(document).ready(function() {
 		}
 		else
 		{
-			printLedsToCanvas(event.response.result.leds)
+			const result = event.response.result;
+			if (!!result.rgbw !== (stage.value !== 'input') || !window.ledStreamActive) return;
+			if (result.rgbw && (!result.leds || result.white?.length !== leds.length)) {
+				ledsCanvasNodeCtx.clear();
+				ledsCanvasNodeCtx.fillStyle = '#333';
+				ledsCanvasNodeCtx.fillRect(5, 5, 172, 24);
+				ledsCanvasNodeCtx.fillStyle = 'white';
+				ledsCanvasNodeCtx.textAlign = 'left';
+				ledsCanvasNodeCtx.fillText('Waiting for RGBW64 output', 12, 21);
+				return;
+			}
+			const colors = stage.value === 'white' ? result.white.flatMap(w => [w, w, w]) : result.leds;
+			printLedsToCanvas(colors);
 		}
 	});
 
@@ -388,7 +418,8 @@ $(document).ready(function() {
 		Object.getOwnPropertyNames(obj).forEach(function(val, idx, array) {
 			window.serverInfo[val] = obj[val];
 	  	});
-		leds = window.serverConfig.leds
+		leds = window.serverConfig.leds;
+		configureStage();
 		updateLedLayout();
 	});
 	

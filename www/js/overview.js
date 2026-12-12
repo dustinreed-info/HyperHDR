@@ -656,14 +656,17 @@ $(document).ready(function ()
 			const old = last.data[group];
 			const current = data[group];
 			let elapsed = now - last.time;
-			if (!old || !current || !(current[key] >= old[key])) return '–';
+			const value = source => key === 'present' ? source?.present?.n : source?.[key];
+			const before = value(old), after = value(current);
+			if (!Number.isFinite(before) || !Number.isFinite(after) || after < before) return '–';
 			if (group === 'input' && (last.data.priority !== data.priority ||
 				last.data.capture?.session !== data.capture?.session)) return '–';
 			if (group === 'controller') {
-				if (old.sampleAge > 3000 || current.uptime < old.uptime) return '–';
+				if (!(old.sampleAge <= 3000 && current.sampleAge <= 3000) ||
+					current.uptime < old.uptime || current.rx < old.rx) return '–';
 				elapsed += old.sampleAge - current.sampleAge;
 			}
-			return elapsed > 250 && elapsed < 3500 ? number(1000 * (current[key] - old[key]) / elapsed, 1) : '–';
+			return elapsed > 250 && elapsed < 3500 ? number(1000 * (after - before) / elapsed, 1) : '–';
 		}
 		status.textContent = 'Instance ' + data.instance + ' · Priority ' + data.priority;
 		if (!c || c.age > 3000) show('capture', c ? 'Stale capture sample' : 'No capture statistics');
@@ -680,14 +683,15 @@ $(document).ready(function ()
 		if (!data.configured || !w || w.sampleAge > 3000) show('controller', !data.configured ? 'Unconfigured' : w ? 'Stale controller sample' : 'Waiting for WLED',
 			w && data.configured ? 'Last reply ' + number(w.sampleAge) + ' ms ago' : '');
 		else show('controller', w.active ? rate('controller', 'rx') + ' packets/s · ' + rate('controller', 'push') + ' PUSH/s' : 'DDP inactive',
-			number(w.fps) + ' LED refreshes/s', 'Last PUSH ' + number(w.age) + ' ms ago',
+			rate('controller', 'present') + ' fresh frames/s · ' + number(w.fps) + ' LED refreshes/s', 'Last PUSH ' + number(w.age) + ' ms ago',
 			'Last reply ' + number(w.sampleAge) + ' ms ago',
 			number(w.drop) + ' rejected · ' + number(w.lockMiss) + ' lock timeouts · ' + number(w.discard) + ' discards',
 			'Gaps >50 / 250 / 1000 ms in ~1 min: ' + [w.recent50, w.recent250, w.recent1000].map(v => number(v)).join(' / '),
 			number(w.longestGap ?? w.maxgap) + ' ms largest gap');
 		const measured = (group, key) => numeric(Number(rate(group, key)));
 		observe(data, last, {processed:measured('input','processed'), sent:measured('output','sent'),
-			push:w?.sampleAge <= 3000 ? measured('controller','push') : null}, now);
+			push:measured('controller','push'), presented:measured('controller','present'),
+			refresh:w?.sampleAge <= 3000 ? numeric(w.fps) : null}, now);
 		previous = {data, time: now};
 	}
 	async function sample() {

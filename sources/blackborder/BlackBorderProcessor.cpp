@@ -165,7 +165,10 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 		const bool hProtected = !_currentBorder.unknown && (_currentBorder.effectiveTop() > MIN_PROTECTED_BAR || _currentBorder.effectiveBottom() > MIN_PROTECTED_BAR);
 		const bool vProtected = !_currentBorder.unknown && (_currentBorder.effectiveLeft() > MIN_PROTECTED_BAR || _currentBorder.effectiveRight() > MIN_PROTECTED_BAR);
 		const bool hasProtectedBar = hProtected || vProtected;
-		if (hasProtectedBar
+		// A confirmed portrait frame is a different aspect ratio from a
+		// locked 4:3 program. Acquire it with the normal stability delay.
+		const bool enteringPortrait = newDetectedBorder.portrait && !_currentBorder.portrait;
+		if (hasProtectedBar && !enteringPortrait
 			&& (!hProtected || (newDetectedBorder.effectiveTop() >= _currentBorder.effectiveTop() && newDetectedBorder.effectiveBottom() >= _currentBorder.effectiveBottom()))
 			&& (!vProtected || (newDetectedBorder.effectiveLeft() >= _currentBorder.effectiveLeft() && newDetectedBorder.effectiveRight() >= _currentBorder.effectiveRight()))
 			&& (hProtected || (newDetectedBorder.effectiveTop() <= MIN_PROTECTED_BAR && newDetectedBorder.effectiveBottom() <= MIN_PROTECTED_BAR))
@@ -185,8 +188,9 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 		const bool prevHasH = (_previousDetectedBorder.effectiveTop() > MIN_PROTECTED_BAR || _previousDetectedBorder.effectiveBottom() > MIN_PROTECTED_BAR);
 		const bool newHasV = (newDetectedBorder.effectiveLeft() > MIN_PROTECTED_BAR || newDetectedBorder.effectiveRight() > MIN_PROTECTED_BAR);
 		const bool prevHasV = (_previousDetectedBorder.effectiveLeft() > MIN_PROTECTED_BAR || _previousDetectedBorder.effectiveRight() > MIN_PROTECTED_BAR);
-		const bool sameRealAxes = (newHasH == prevHasH) && (newHasV == prevHasV);
-		const bool canAcquireOrRefine = !hasProtectedBar
+		const bool sameRealAxes = (newHasH == prevHasH) && (newHasV == prevHasV)
+			&& newDetectedBorder.portrait == _previousDetectedBorder.portrait;
+		const bool canAcquireOrRefine = !hasProtectedBar || enteringPortrait
 			|| (newHasH && !hProtected)
 			|| (newHasV && !vProtected)
 			|| (hProtected && (_previousDetectedBorder.effectiveTop() < _currentBorder.effectiveTop() || _previousDetectedBorder.effectiveBottom() < _currentBorder.effectiveBottom()))

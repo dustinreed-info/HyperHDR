@@ -473,7 +473,17 @@ namespace ColorSpaceMath
 
 	float3 oklab_to_srgb(const float3& lab)
 	{
-		const float3 lin = oklab_to_linear_rgb(lab);
+		float3 lin = oklab_to_linear_rgb(lab);
+		const float excess = std::max(-minelem(lin), maxelem(lin) - 1.0f);
+		if (excess > 1e-6f)
+		{
+			// A straight OKLab path between two displayable colors can leave
+			// sRGB. Reduce chroma at fixed lightness and hue. Fade the correction
+			// in near the boundary to avoid a visible step at the blue cusp.
+			const float3 mapped = oklab_to_linear_rgb(clamp_oklab_chroma_to_gamut(lab));
+			const float mix = std::min(1.0f, excess * 255.0f);
+			lin = lerp(clamp(lin, 0.0f, 1.0f), mapped, mix);
+		}
 		auto toSrgb = [](float v) -> float {
 			v = std::clamp(v, 0.0f, 1.0f);
 			return (v <= 0.0031308f) ? (v * 12.92f) : (1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f);
@@ -483,38 +493,23 @@ namespace ColorSpaceMath
 	
 	float3 clamp_oklab_chroma_to_gamut(const float3& oklab)
 	{
-		float L = oklab.x;
-		float a = oklab.y;
-		float b = oklab.z;
+		const float3 rgb = oklab_to_linear_rgb(oklab);
+		if (minelem(rgb) >= 0.0f && maxelem(rgb) <= 1.0f)
+			return oklab;
 
-		float chroma = std::sqrt(a * a + b * b);
-		if (chroma < 1e-5f)
-			return oklab; // już szary – w gamut
-
-		float dir_a = a / chroma;
-		float dir_b = b / chroma;
-
-		// Oszacuj maksymalną chrominancję
-		float lo = 0.0f;
-		float hi = chroma;
-
-		// 5 iteracji wystarczy dla dużej dokładności
-		for (int i = 0; i < 5; ++i) {
-			float mid = 0.5f * (lo + hi);
-			float3 test = { L, dir_a * mid, dir_b * mid };
-			float3 rgb = oklab_to_linear_rgb(test);
-
-			if (rgb.x < 0.0f || rgb.x > 1.0f ||
-				rgb.y < 0.0f || rgb.y > 1.0f ||
-				rgb.z < 0.0f || rgb.z > 1.0f)
+		// Search along the ray from neutral. Twelve halvings keep the
+		// chroma step below 1/4096 of the requested value.
+		float lo = 0.0f, hi = 1.0f;
+		for (int i = 0; i < 12; ++i)
+		{
+			const float mid = 0.5f * (lo + hi);
+			const float3 test = oklab_to_linear_rgb({ oklab.x, oklab.y * mid, oklab.z * mid });
+			if (minelem(test) < 0.0f || maxelem(test) > 1.0f)
 				hi = mid;
 			else
 				lo = mid;
 		}
-
-		float C_max = lo;
-
-		return { L, dir_a * C_max, dir_b * C_max };
+		return { oklab.x, oklab.y * lo, oklab.z * lo };
 	}
 
 	void test_oklab()
@@ -643,25 +638,26 @@ namespace ColorSpaceMath
 				(std::abs(a.z - b.z) < epsilon);
 			};
 
+		// Reference intersections at constant L and hue, calculated in double precision.
 		std::vector<TestCase> testsClip = {
-			{{0.70f, 0.50f, 0.40f}, {0.940749f, 0.156919f, 0.044987f}},
-			{{0.60f, 0.45f, -0.40f}, {0.535061f, 0.007299f, 0.812949f}},
-			{{0.85f, -0.50f, 0.25f}, {0.019331f, 0.901008f, 0.250915f}},
-			{{0.50f, 0.60f, 0.60f}, {0.342420f, 0.059090f, 0.004047f}},
-			{{0.75f, -0.25f, -0.55f}, {0.114831f, 0.464384f, 0.981130f}},
-			{{0.90f, 0.65f, -0.45f}, {0.939548f, 0.615304f, 0.951606f}},
-			{{0.65f, 0.50f, 0.50f}, {0.766004f, 0.125364f, 0.004126f}},
-			{{0.80f, -0.35f, 0.55f}, {0.398878f, 0.625847f, 0.017660f}},
-			{{0.55f, 0.48f, -0.48f}, {0.381601f, 0.012339f, 0.660164f}},
-			{{0.78f, 0.44f, 0.44f}, {0.996280f, 0.321020f, 0.140910f}},
-			{{0.82f, -0.46f, 0.40f}, {0.112118f, 0.800387f, 0.013063f}},
-			{{0.68f, 0.52f, -0.35f}, {0.879337f, 0.003213f, 0.972316f}},
-			{{0.59f, -0.42f, 0.45f}, {0.094345f, 0.276515f, 0.010003f}},
-			{{0.73f, 0.58f, -0.50f}, {0.743215f, 0.168560f, 0.971310f}},
-			{{0.85f, -0.40f, 0.30f}, {0.004038f, 0.939812f, 0.015236f}},
+			{{0.70f, 0.50f, 0.40f}, {1.000000f, 0.137482f, 0.025856f}},
+			{{0.60f, 0.45f, -0.40f}, {0.545474f, 0.000000f, 0.835991f}},
+			{{0.85f, -0.50f, 0.25f}, {0.000000f, 0.910318f, 0.239932f}},
+			{{0.50f, 0.60f, 0.60f}, {0.354186f, 0.055260f, 0.000000f}},
+			{{0.75f, -0.25f, -0.55f}, {0.107233f, 0.464775f, 1.000000f}},
+			{{0.90f, 0.65f, -0.45f}, {0.983589f, 0.591311f, 1.000000f}},
+			{{0.65f, 0.50f, 0.50f}, {0.778147f, 0.121406f, 0.000000f}},
+			{{0.80f, -0.35f, 0.55f}, {0.394237f, 0.630121f, 0.000000f}},
+			{{0.55f, 0.48f, -0.48f}, {0.397478f, 0.000000f, 0.703506f}},
+			{{0.78f, 0.44f, 0.44f}, {1.000000f, 0.319861f, 0.139123f}},
+			{{0.82f, -0.46f, 0.40f}, {0.098883f, 0.807476f, 0.000000f}},
+			{{0.68f, 0.52f, -0.35f}, {0.884971f, 0.000000f, 0.979824f}},
+			{{0.59f, -0.42f, 0.45f}, {0.087287f, 0.280697f, 0.000000f}},
+			{{0.73f, 0.58f, -0.50f}, {0.758671f, 0.158498f, 1.000000f}},
+			{{0.85f, -0.40f, 0.30f}, {0.000000f, 0.941882f, 0.011994f}},
 		};
 
-		constexpr float epsilon = 0.02f; // Tolerancja błędu dla kolorów linear RGB
+		constexpr float epsilon = 0.002f; // Tolerancja błędu dla kolorów linear RGB
 
 		all_passed = true;
 		for (size_t i = 0; i < testsClip.size(); ++i) {

@@ -289,6 +289,50 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 			break;
 		}
 	}
+	// A centered 9:16 video on a 16:9 canvas starts at 34.2% of the
+	// capture, beyond the normal one-third scan. Overlay buttons can also
+	// hit one of the three fast probes. Require matching vertical edges
+	// on a majority of rows on both sides before replacing either result.
+	bool portrait = false;
+	if (image.width() >= 96 && image.height() >= 48 && image.width() > image.height()
+		&& (leftBorder < 0 || rightBorder < 0 || (leftBorder > 0 && rightBorder > 0)))
+	{
+		const unsigned quarter = image.width() / 4;
+		const unsigned limit = uint64_t(image.width()) * 2 / 5;
+		auto portraitEdge = [&](bool right) {
+			std::array<int, 9> edges;
+			edges.fill(-1);
+			for (size_t row = 0; row < edges.size(); ++row)
+			{
+				const unsigned y = uint64_t(row + 2) * lastRow / 12;
+				for (unsigned x = 0; x < limit; ++x)
+				{
+					if (isBlack(image(right ? lastCol - x : x, y))) continue;
+					if (x >= quarter) edges[row] = int(x);
+					break;
+				}
+			}
+			// Choose the shallowest crop supported by at least five rows.
+			const int tolerance = std::max(2, int(image.width() / 100));
+			int best = -1;
+			for (int edge : edges)
+			{
+				if (edge < 0 || (best >= 0 && edge >= best)) continue;
+				const auto agrees = [=](int x) { return x >= edge && x - edge <= tolerance; };
+				if (std::count_if(edges.begin(), edges.end(), agrees) >= 5) best = edge;
+			}
+			return best;
+		};
+		const int left = portraitEdge(false);
+		const int right = left >= 0 ? portraitEdge(true) : -1;
+		if (right >= 0 && std::abs(left - right) <= int(image.width() / 12)
+			&& left + right >= int(uint64_t(image.width()) * 3 / 5))
+		{
+			leftBorder = left;
+			rightBorder = right;
+			portrait = true;
+		}
+	}
 	if (leftBorder == -1 || rightBorder == -1)
 		return unknownBorder;
 
@@ -302,7 +346,7 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 	const int top = measure(_subtitleTopScanlines, false);
 	const int bottom = measure(_subtitleBottomScanlines, true);
 	if (top < 0 || bottom < 0) return unknownBorder;
-	return BlackBorder{ false, std::min(top, bottom), std::min(leftBorder, rightBorder), top, bottom, leftBorder, rightBorder };
+	return BlackBorder{ false, std::min(top, bottom), std::min(leftBorder, rightBorder), top, bottom, leftBorder, rightBorder, portrait };
 }
 
 ///

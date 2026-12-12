@@ -130,7 +130,7 @@ void InfiniteSmoothing::clearQueuedColors(bool deviceEnabled, bool restarting)
 			}
 			else if (cfg->type == SmoothingType::ExponentialInterpolator)
 			{
-				_interpolator = std::make_unique<InfiniteExponentialInterpolator>();
+				_interpolator = std::make_unique<InfiniteExponentialInterpolator>(cfg->motionResponse);
 			}
 			else
 			{
@@ -201,7 +201,8 @@ void InfiniteSmoothing::handleSignalInstanceSettingsChanged(settings::type type,
 			.damping = static_cast<float>(obj["damping"].toDouble(26)),
 			.y_limit = static_cast<float>(obj["y_limit"].toDouble()),
 			.sceneCutBoost = static_cast<float>(std::clamp(obj["sceneCutBoost"].toDouble(0.5), 0.0, 1.0)),
-			.perceptualSmoothing = obj["perceptualSmoothing"].toBool(true)
+			.perceptualSmoothing = obj["perceptualSmoothing"].toBool(true),
+			.motionResponse = static_cast<float>(obj["motionResponse"].toDouble(0.5))
 			}
 		);
 

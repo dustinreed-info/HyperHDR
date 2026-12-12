@@ -143,6 +143,11 @@ QJsonObject LedDeviceWrapper::outputStats() const
 	return _ledDevice ? _ledDevice->outputStats() : QJsonObject{};
 }
 
+QJsonObject LedDeviceWrapper::rgbwPreview() const
+{
+	return _enabled && _ledDevice ? _ledDevice->rgbwPreview() : QJsonObject{};
+}
+
 bool LedDeviceWrapper::enabled() const
 {
 	return _enabled;

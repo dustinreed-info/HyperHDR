@@ -14,6 +14,7 @@ namespace hyperhdr
 		int bottomSize = -1;
 		int leftSize = -1;
 		int rightSize = -1;
+		bool portrait = false;
 
 		int effectiveTop() const { return (topSize >= 0) ? topSize : horizontalSize; }
 		int effectiveBottom() const { return (bottomSize >= 0) ? bottomSize : horizontalSize; }

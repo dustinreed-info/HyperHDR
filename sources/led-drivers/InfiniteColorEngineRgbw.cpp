@@ -40,6 +40,36 @@ using namespace linalg::aliases;
 
 namespace {
 	constexpr float denom = 0.00001f;
+
+	// A zero calibration coefficient means W contributes nothing to that
+	// channel. It must not constrain the mix even when the target there is zero.
+	float3 whiteReciprocal(const float3& white)
+	{
+		auto inverse = [](float c) { return c > 0.0f ? 1.0f / c : 0.0f; };
+		return { inverse(white.x), inverse(white.y), inverse(white.z) };
+	}
+
+	float availableWhite(const float3& rgb, const float3& inverse)
+	{
+		constexpr float unconstrained = std::numeric_limits<float>::max();
+		return std::min({ inverse.x > 0 ? rgb.x * inverse.x : unconstrained,
+			inverse.y > 0 ? rgb.y * inverse.y : unconstrained,
+			inverse.z > 0 ? rgb.z * inverse.z : unconstrained });
+	}
+
+	// Match the linear mix and its slope throughout the middle 75% of the
+	// ramp. Ease W in at the threshold and out towards full white so small
+	// brightness changes near either endpoint cause less RGB/W redistribution.
+	float softWhiteMix(float t)
+	{
+		constexpr float knee = 0.125f;
+		const float edge = std::min(t, 1.0f - t);
+		if (edge >= knee)
+			return t;
+		const float u = edge / knee;
+		const float eased = edge * u * (2.0f - u);
+		return t < knee ? eased : 1.0f - eased;
+	}
 }
 
 void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infiniteColors, const int currentInterval, const float whiteMixerThreshold, const float whiteLedIntensity, const float3& whitePointRgb,
@@ -47,9 +77,16 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 {
 	const size_t ledCount = infiniteColors.size();
 
-	if (states.size() != ledCount)
+	const bool highRefresh = currentInterval > 0 && currentInterval <= 10;
+	if (states.size() != ledCount || _lastWhitePoint != whitePointRgb || _lastThreshold != whiteMixerThreshold
+		|| _lastIntensity != whiteLedIntensity || _lastOrder != colorOrder || _lastHighRefresh != highRefresh)
 	{
 		states.assign(ledCount, LEDState{});
+		_lastWhitePoint = whitePointRgb;
+		_lastThreshold = whiteMixerThreshold;
+		_lastIntensity = whiteLedIntensity;
+		_lastOrder = colorOrder;
+		_lastHighRefresh = highRefresh;
 	}
 
 	auto wanted = writeIndex + ledCount * sizeof(byte4);
@@ -59,24 +96,22 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 	auto colorIt = infiniteColors.cbegin();
 	auto stateIt = states.begin();
 
-	const float whiteMixerThreshold255 = whiteMixerThreshold * 255.0f;
+	const float whiteMixerThreshold255 = std::clamp(whiteMixerThreshold, 0.0f, 1.0f) * 255.0f;
 	constexpr double motionThreshold = 0.01 / 255.0;
 
 	float actualMotionThreshold = (currentInterval > 0 && currentInterval < 17) ? motionThreshold * (currentInterval / 17.0): motionThreshold;
-	if (currentInterval > 0 && currentInterval <= 10)
+	if (highRefresh)
 		actualMotionThreshold = 0.0f; // >=100 Hz: keep slow-gradient temporal dithering active (50-60 Hz cycle is invisible)
-	bool customWhite = linalg::minelem(whitePointRgb) < 0.99999f || linalg::maxelem(whitePointRgb) > 1.00001f;
-	const float3 safeWhitePoint = linalg::max(whitePointRgb, float3{ denom });
-	const float3 invWhitePointRgb = customWhite
-		? float3{ 1.0f / safeWhitePoint.x, 1.0f / safeWhitePoint.y, 1.0f / safeWhitePoint.z }
-		: float3{ 1.0f, 1.0f, 1.0f };
-	float invWhiteMixerMian255 = (255.0f - whiteMixerThreshold255);
-	invWhiteMixerMian255 = (invWhiteMixerMian255 > denom) ? 1.0f / invWhiteMixerMian255 : 0.0f;
+	const float3 safeWhitePoint = linalg::clamp(whitePointRgb, 0.0f, 1.0f);
+	const bool customWhite = safeWhitePoint != float3{ 1.0f };
+	const float3 invWhitePointRgb = whiteReciprocal(safeWhitePoint);
+	const float invRamp = whiteMixerThreshold255 < 255.0f ? 1.0f / (255.0f - whiteMixerThreshold255) : 0.0f;
+	const float intensity = invRamp > 0.0f && linalg::maxelem(safeWhitePoint) > 0.0f ? whiteLedIntensity : 0.0f;
 
 	for (; colorIt != infiniteColors.cend(); ++colorIt, ++stateIt)
 	{
-		byte4 led = (customWhite) ? encodeRgbwFrame<true>(*colorIt, *stateIt, actualMotionThreshold, invWhiteMixerMian255, whiteMixerThreshold255, whiteLedIntensity, safeWhitePoint, invWhitePointRgb, colorOrder):
-									encodeRgbwFrame<false>(*colorIt, *stateIt, actualMotionThreshold, invWhiteMixerMian255, whiteMixerThreshold255, whiteLedIntensity, safeWhitePoint, invWhitePointRgb, colorOrder);
+		byte4 led = (customWhite) ? encodeRgbwFrame<true>(*colorIt, *stateIt, actualMotionThreshold, invRamp, whiteMixerThreshold255, intensity, safeWhitePoint, invWhitePointRgb, colorOrder):
+									encodeRgbwFrame<false>(*colorIt, *stateIt, actualMotionThreshold, invRamp, whiteMixerThreshold255, intensity, safeWhitePoint, invWhitePointRgb, colorOrder);
 		std::memcpy(output.data() + writeIndex, &led, sizeof(led));
 		writeIndex += sizeof(led);
 	}
@@ -88,50 +123,41 @@ void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infin
 	const size_t ledCount = infiniteColors.size();
 	output.resize(ledCount * 4);
 
-	const float whiteMixerThreshold255 = whiteMixerThreshold * 255.0f;
-	const bool customWhite = linalg::minelem(whitePointRgb) < 0.99999f || linalg::maxelem(whitePointRgb) > 1.00001f;
-	const float3 safeWhitePoint = linalg::max(whitePointRgb, float3{ denom });
-	const float3 invWhitePointRgb = customWhite
-		? float3{ 1.0f / safeWhitePoint.x, 1.0f / safeWhitePoint.y, 1.0f / safeWhitePoint.z }
-		: float3{ 1.0f, 1.0f, 1.0f };
-	float invWhiteMixerMian255 = (255.0f - whiteMixerThreshold255);
-	invWhiteMixerMian255 = (invWhiteMixerMian255 > denom) ? 1.0f / invWhiteMixerMian255 : 0.0f;
+	const float threshold = std::clamp(whiteMixerThreshold, 0.0f, 1.0f);
+	const float3 white = linalg::clamp(whitePointRgb, 0.0f, 1.0f);
+	const bool enabled = threshold < 1.0f && whiteLedIntensity > denom && linalg::maxelem(white) > 0.0f;
+	const float invRamp = enabled ? 1.0f / (1.0f - threshold) : 0.0f;
+	const float invIntensity = enabled ? 65535.0f / whiteLedIntensity : 0.0f;
+	const float3 inverse = whiteReciprocal(white);
+	const bool neutral = white == float3{ 1.0f };
 
-	auto toU16 = [](float v255) -> uint16_t {
-		return static_cast<uint16_t>(std::lround(std::clamp(v255 * 257.0f, 0.0f, 65535.0f)));
+	auto toU16 = [](float v) -> uint16_t {
+		return static_cast<uint16_t>(std::clamp(v, 0.0f, 65535.0f) + 0.5f);
 	};
 
 	uint16_t* dst = output.data();
 	for (const float3& rgbCalibrated : infiniteColors)
 	{
-		if (linalg::maxelem(rgbCalibrated) <= 1e-6f)
+		const float3 rgb = linalg::clamp(rgbCalibrated, 0.0f, 1.0f);
+		float3 residual = rgb * 65535.0f;
+		uint16_t w16 = 0;
+		if (enabled)
 		{
-			dst[0] = 0; dst[1] = 0; dst[2] = 0; dst[3] = 0;
-			dst += 4;
-			continue;
-		}
-
-		const float3 base255 = linalg::clamp(rgbCalibrated, 0.0f, 1.0f) * 255.0f;
-		float w_output = 0.0f;
-		float3 residualRgb = base255;
-
-		if (whiteLedIntensity > denom)
-		{
-			const float common = std::max(0.0f, customWhite ? linalg::minelem(base255 * invWhitePointRgb) : linalg::minelem(base255));
-			const float w_factor = (invWhiteMixerMian255 > denom) ? std::clamp((common - whiteMixerThreshold255) * invWhiteMixerMian255, 0.0f, 1.0f) : 1.0f;
-			const float base_w_amount = common * w_factor;
-			w_output = std::min(255.0f, base_w_amount / whiteLedIntensity);
-			if (w_output > 0.0f)
+			const float common = neutral ? linalg::minelem(rgb) : availableWhite(rgb, inverse);
+			if (common > threshold)
 			{
-				const float3 rgbSub = customWhite ? (safeWhitePoint * (w_output * whiteLedIntensity)) : float3{ w_output * whiteLedIntensity };
-				residualRgb = linalg::max(base255 - rgbSub, float3{ 0.0f });
+				const float mix = softWhiteMix(std::min((common - threshold) * invRamp, 1.0f));
+				// Quantize W first, then subtract exactly what the receiver will
+				// see. Never round W beyond the limiting calibrated channel.
+				const float limit = std::min(common * invIntensity, 65535.0f);
+				w16 = static_cast<uint16_t>(std::min(common * invIntensity * mix + 0.5f, limit));
+				residual -= white * (w16 * whiteLedIntensity);
 			}
 		}
 
-		const uint16_t r16 = toU16(residualRgb.x);
-		const uint16_t g16 = toU16(residualRgb.y);
-		const uint16_t b16 = toU16(residualRgb.z);
-		const uint16_t w16 = toU16(w_output);
+		const uint16_t r16 = toU16(residual.x);
+		const uint16_t g16 = toU16(residual.y);
+		const uint16_t b16 = toU16(residual.z);
 
 		switch (colorOrder)
 		{
@@ -159,7 +185,7 @@ void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infin
 }
 
 template<bool CustomWhiteTemp>
-byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invWhiteMixerMian255, const float whiteMixerThreshold255, const float whiteLedIntensity, const float3& whitePointRgb, const float3& invWhitePointRgb, LedString::ColorOrder colorOrder)
+byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invRamp, const float whiteMixerThreshold255, const float whiteLedIntensity, const float3& whitePointRgb, const float3& invWhitePointRgb, LedString::ColorOrder colorOrder)
 {
 	auto signFun = [](float x) noexcept {
 		return (x > 0) - (x < 0);
@@ -185,15 +211,15 @@ byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDS
 	const int8_t newFlow = signFun(diff[diffMaxIndex]);	
 	bool enableDithering = highRefreshDither || ((std::exchange(state.flow_control, newFlow) == newFlow) && diffAbs[diffMaxIndex] >= motionThreshold);
 
-	const float3 base255 = rgbCalibrated * 255.0f;
+	const float3 base255 = linalg::clamp(rgbCalibrated, 0.0f, 1.0f) * 255.0f;
 	float4 target4;
 	if (whiteLedIntensity > denom)
 	{
 		// Compute W from the stable un-dithered base255 so error diffusion never bounces W across integer steps.
 		// Divide by whitePointRgb so whitePointRgb * w * intensity never exceeds base255 on any channel,
 		// and floor w_output so sub-W luminance stays in RGB without negative clamping or W=0<->1 flicker.
-		const float common = std::max(0.0f, (CustomWhiteTemp) ? linalg::minelem(base255 * invWhitePointRgb) : linalg::minelem(base255));
-		const float w_factor = (invWhiteMixerMian255 > denom) ? std::clamp((common - whiteMixerThreshold255) * invWhiteMixerMian255, 0.0f, 1.0f) : 1.0f;
+		const float common = std::max(0.0f, (CustomWhiteTemp) ? availableWhite(base255, invWhitePointRgb) : linalg::minelem(base255));
+		const float w_factor = std::clamp((common - whiteMixerThreshold255) * invRamp, 0.0f, 1.0f);
 		const float base_w_amount = common * w_factor;
 		const float w_output = std::min(255.0f, std::floor(base_w_amount / whiteLedIntensity));
 		const float3 rgbSub = (CustomWhiteTemp) ? (whitePointRgb * (w_output * whiteLedIntensity)) : float3{ w_output * whiteLedIntensity };

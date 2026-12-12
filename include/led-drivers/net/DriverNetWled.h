@@ -4,6 +4,7 @@
 
 #include <led-drivers/LedDevice.h>
 #include <led-drivers/InfiniteColorEngineRgbw.h>
+#include <led-drivers/RgbwPreview.h>
 #include "ProviderRestApi.h"
 #include "ProviderUdp.h"
 #include <array>
@@ -42,6 +43,8 @@ private:
 	FrameIntervals _submissions;
 	std::atomic<uint32_t> _sent{0}, _errors{0};
 	QJsonObject outputStats() const override;
+	RgbwPreview _preview;
+	QJsonObject rgbwPreview() override { return _preview.sample(); }
 	bool	_ddp16bit;
 	bool	_overrideBrightness;
 	int		_brightnessLevel;

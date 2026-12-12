@@ -91,6 +91,26 @@ void testTransitions()
 	run("pillarbox", classic, 40, 0, 0, 50, 50);
 	run("pillarbox wait", full, 3, 0, 0, 50, 50);
 	run("pillarbox expansion", full, 1, 0, 0);
+
+	Image<ColorRgb> portrait(384, 216), icons(384, 216), detail(384, 216);
+	for (auto* image : {&portrait, &icons, &detail}) image->clear();
+	for (auto* image : {&portrait, &icons}) paint(*image, 131, 0, 253, 216, ColorRgb::WHITE);
+	paint(icons, 259, 102, 270, 114, ColorRgb::WHITE);
+	paint(icons, 8, 50, 16, 57, ColorRgb::WHITE);
+	paint(detail, 131, 87, 253, 129, ColorRgb::WHITE);
+	run("isolated patch", detail, 20, 0, 0);
+	run("brief portrait", portrait, 3, 0, 0);
+	run("back to full", full, 10, 0, 0);
+	processor.reset();
+	run("portrait initial", portrait, 24, 0, 0, 133, 133);
+	run("overlay buttons", icons, 24, 0, 0, 133, 133);
+	run("portrait dark", dark, 20, 0, 0, 133, 133);
+	run("portrait wait", full, 3, 0, 0, 133, 133);
+	run("portrait expansion", full, 1, 0, 0);
+	processor.reset();
+	run("classic initial", classic, 25, 0, 0, 50, 50);
+	for (int i = 0; i < 40; ++i) processor.process(icons);
+	run("classic to portrait", icons, 12, 0, 0, 133, 133);
 }
 
 int main()

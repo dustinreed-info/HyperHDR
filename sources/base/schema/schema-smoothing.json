@@ -166,6 +166,24 @@
 				}
 			},
 			"propertyOrder" : 12
+		},
+		"motionResponse" :
+		{
+			"type" : "number",
+			"format": "stepper",
+			"step" : 0.05,
+			"title" : "Sustained motion response",
+			"description" : "Reduce trails for local changes sustained across two inputs. Set to zero for the original exponential response.",
+			"minimum" : 0.0,
+			"maximum" : 1.0,
+			"default" : 0.5,
+			"required" : false,
+			"options": {
+				"dependencies": {
+					"type": ["ExponentialInterpolator"]
+				}
+			},
+			"propertyOrder" : 13
 		}
 	},
 	"additionalProperties" : false

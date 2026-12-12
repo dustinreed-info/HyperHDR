@@ -27,6 +27,7 @@ public:
 	QString getActiveDeviceType() const;
 	bool enabled() const;
 	QJsonObject outputStats() const;
+	QJsonObject rgbwPreview() const;
 	unsigned int getLedCount() const;
 	void identifyLed(const QJsonObject& params);
 	int hasLedClock();

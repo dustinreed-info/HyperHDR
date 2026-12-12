@@ -431,10 +431,10 @@ function requestServerConfig()
 	sendToHyperhdr("config", "getconfig");
 }
 
-function requestLedColorsStart()
+function requestLedColorsStart(rgbw = false)
 {
 	window.ledStreamActive = true;
-	sendToHyperhdr("ledcolors", "ledstream-start");
+	sendToHyperhdr("ledcolors", "ledstream-start", rgbw ? '"rgbw":true' : "");
 }
 
 function requestLedColorsStop()

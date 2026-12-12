@@ -463,6 +463,11 @@ void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 	});
 }
 
+QJsonObject HyperHdrInstance::rgbwPreview() const
+{
+	return _ledDeviceWrapper ? _ledDeviceWrapper->rgbwPreview() : QJsonObject{};
+}
+
 QJsonObject HyperHdrInstance::getAmbilight(QString poll)
 {
 	const int priority = getCurrentPriority();

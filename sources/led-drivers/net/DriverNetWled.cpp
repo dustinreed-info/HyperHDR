@@ -496,7 +496,10 @@ std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonli
 
 	if (useRgbw64)
 	{
-		return { true, writeDdpRgbw64(*nonlinearRgbColors) };
+		const int result = writeDdpRgbw64(*nonlinearRgbColors);
+		if (result >= 0)
+			_preview.offer(_rgbw16Buffer, _colorOrder, _ice_white_temperatur, _ice_white_led_intensity);
+		return { true, result };
 	}
 
 	if (useRgb48)
