@@ -32,7 +32,7 @@ private:
 	QString getOnOffRequest(bool isOn) const;
 	int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
 	int writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors);
-	int writeDdpRgbw64(const std::vector<linalg::aliases::float3>& colors);
+	int writeDdpRgbw64(const std::vector<uint16_t>& channels);
 	std::unique_ptr<ProviderRestApi> _restApi;
 
 	QString _hostname;
@@ -44,6 +44,8 @@ private:
 	std::atomic<uint32_t> _sent{0}, _errors{0};
 	QJsonObject outputStats() const override;
 	RgbwPreview _preview;
+	std::shared_ptr<IceStudio> _studio;
+	void setIceStudio(std::shared_ptr<IceStudio> studio) override { _studio = std::move(studio); }
 	QJsonObject rgbwPreview() override { return _preview.sample(); }
 	bool	_ddp16bit;
 	bool	_overrideBrightness;
@@ -56,9 +58,7 @@ private:
 	linalg::aliases::float3 _ice_white_temperatur;
 	float _ice_white_mixer_threshold;
 	float _ice_white_led_intensity;
-	bool _stabilizeNearBlack = false;
 	std::vector<uint8_t> _rgbwBuffer;
-	std::vector<uint16_t> _rgbw16Buffer;
 	uint8_t _ddpSequenceNum;
 
 	// ProviderUdp copies each datagram synchronously, so this storage can be reused.

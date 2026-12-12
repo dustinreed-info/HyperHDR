@@ -65,9 +65,10 @@
 std::atomic<bool> HyperHdrInstance::_signalTerminate(false);
 std::atomic<int>  HyperHdrInstance::_totalRunningCount(0);
 
-HyperHdrInstance::HyperHdrInstance(quint8 instance, bool disableOnStartup, QString name)
+HyperHdrInstance::HyperHdrInstance(quint8 instance, bool disableOnStartup, QString name, QString rootPath)
 	: QObject()
 	, _instIndex(instance)
+	, _icePath(rootPath + QString("/ice-profiles-%1.json").arg(instance))
 	, _bootEffect(QTime::currentTime().addSecs(5))
 	, _ledString()
 	, _instanceConfig(nullptr)
@@ -183,6 +184,8 @@ void HyperHdrInstance::start()
 
 	_systemControl = std::make_unique<SystemControl>(this);
 
+	connect(this, &HyperHdrInstance::SignalVisiblePriorityChanged, this, &HyperHdrInstance::refreshIceSource);
+
 	// forwards global signals to the corresponding slots
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalClearGlobalInput, this, &HyperHdrInstance::clear);
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalSetGlobalColor, this, &HyperHdrInstance::signalSetGlobalColorHandler);
@@ -190,11 +193,14 @@ void HyperHdrInstance::start()
 		if (sample.isEmpty()) {
 			_captureSamples.remove(priority);
 			if (_framePriority == priority) _framePriority = -1;
+			if (priority == getCurrentPriority()) _ledDeviceWrapper->setIceSource({});
 			return;
 		}
 		auto& entry = _captureSamples[priority];
 		entry.data = sample;
 		entry.age.start();
+		if (priority == getCurrentPriority() && getCurrentPriorityActiveComponent() == hyperhdr::COMP_FLATBUFSERVER)
+			_ledDeviceWrapper->setIceSource(sample);
 	});
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalSetGlobalImage, this, &HyperHdrInstance::signalSetGlobalImageHandler);
 
@@ -258,6 +264,7 @@ void HyperHdrInstance::handleSettingsUpdate(settings::type type, const QJsonDocu
 		// do always reinit until the led devices can handle dynamic changes
 		dev["currentLedCount"] = _hwLedCount; // Inject led count info
 		_ledDeviceWrapper->createLedDevice(dev, _infinite->getSuggestedInterval(), _infinite->getAntiFlickeringFilterState(), false);
+		refreshIceSource();
 	}
 	else if (type == settings::type::BGEFFECT || type == settings::type::FGEFFECT)
 	{
@@ -496,6 +503,18 @@ void HyperHdrInstance::snapshotPreview(PreviewFrame& frame, const QString& overl
 	}
 }
 
+void HyperHdrInstance::refreshIceSource()
+{
+	const auto it = _captureSamples.constFind(getCurrentPriority());
+	_ledDeviceWrapper->setIceSource(it != _captureSamples.cend() && it->age.elapsed() < 2000 &&
+		getCurrentPriorityActiveComponent() == hyperhdr::COMP_FLATBUFSERVER ? it->data : QJsonObject{});
+}
+
+QJsonObject HyperHdrInstance::iceCommand(QJsonObject request)
+{
+	return _ledDeviceWrapper ? _ledDeviceWrapper->iceCommand(request, getReadOnlyMode()) : QJsonObject{};
+}
+
 QJsonObject HyperHdrInstance::rgbwPreview() const
 {
 	return _ledDeviceWrapper ? _ledDeviceWrapper->rgbwPreview() : QJsonObject{};
@@ -701,6 +720,7 @@ void HyperHdrInstance::setInputImage(int priority, const Image<ColorRgb>& image,
 
 				if (_framePriority != priority) {
 					_framePriority = priority;
+					refreshIceSource();
 					_receivedFrames = _processedFrames = 0;
 					_arrivals.reset();
 					_imageProcessor->resetInput();

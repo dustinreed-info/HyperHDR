@@ -200,9 +200,10 @@ static void testMixer()
 		assert(out[11] == 0 && bytes[11] == 0);
 		ice.renderRgbwFrame16(colors, 1.f, 1.f, wp, out, Order::ORDER_RGB);
 		ice.renderRgbwFrame(colors, 20, 1.f, 1.f, wp, bytes, 0, Order::ORDER_RGB);
-		assert(out[3] == 0 && out[0] == 65535 && bytes[3] == 0 && bytes[0] == 255);
+		assert((out[3] == 65535) == (wp.z > 0) && (bytes[3] == 255) == (wp.z > 0));
+		assert(out[0] == (wp.x ? 0 : 65535) && bytes[0] == (wp.x ? 0 : 255));
 		ice.renderRgbwFrame(colors, 20, 1.f, 1.f, wp, bytes, 0, Order::ORDER_BGR);
-		assert(bytes[4] == 255 && bytes[6] == 0);
+		assert(bytes[4] == (wp.y == .5f ? 0 : 255) && bytes[6] == 0);
 	}
 #endif
 }

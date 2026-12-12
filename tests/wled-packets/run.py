@@ -89,7 +89,12 @@ public:
     }
     int writeRawChannels(const uint8_t* data, std::size_t ledCount, bool isRgbw);
     int writeDdpRgb48(const std::vector<linalg::aliases::float3>& colors);
-    int writeDdpRgbw64(const std::vector<linalg::aliases::float3>& colors);
+    int writeDdpRgbw64(const std::vector<uint16_t>& channels);
+    int sendEnhanced(const std::vector<linalg::aliases::float3>& colors) {
+        _infiniteColorEngineRgbw.renderRgbwFrame16(colors, _ice_white_mixer_threshold, _ice_white_led_intensity, _ice_white_temperatur, _rgbw16Buffer, _colorOrder);
+        if (_stabilizeNearBlack) InfiniteColorEngineRgbw::stabilizeNearBlack(_rgbw16Buffer);
+        return writeDdpRgbw64(_rgbw16Buffer);
+    }
     int writeFiniteColors(const std::vector<ColorRgb>& colors);
 };
 ''' + method + r'''
@@ -211,7 +216,7 @@ int main() {
         sender.packetCount = 0;
         require(sender.writeDdpRgb48(frame) == -1 && sender.packetCount == 1);
         sender.packetCount = 0;
-        require(sender.writeDdpRgbw64(frame) == -1 && sender.packetCount == 1);
+        require(sender.sendEnhanced(frame) == -1 && sender.packetCount == 1);
         sender.packetCount = 0;
         require(sender.writeRawChannels(raw.data(), count, true) == -1 && sender.packetCount == 1);
         require(sender._sent == sentBefore && sender._errors == errorsBefore + 3);
@@ -256,7 +261,7 @@ int main() {
     for (unsigned count : {1u, 165u, 180u, 181u, 400u}) {
         std::vector<linalg::aliases::float3> f(count, linalg::aliases::float3{0.8f, 0.8f, 0.8f});
         sender._useDdp = true; sender._ddpSequenceNum = 14; sender.packetCount = 0; sender.result = 0;
-        sender.writeDdpRgbw64(f);
+        sender.sendEnhanced(f);
         require(sender.packetCount == (count + 179u) / 180u);
         unsigned byteOff = 0;
         for (unsigned p = 0; p < sender.packetCount; ++p) {
@@ -280,14 +285,14 @@ int main() {
     for (bool stabilize : {false, true}) {
         sender._stabilizeNearBlack = stabilize;
         sender.packetCount = 0;
-        sender.writeDdpRgbw64({linalg::aliases::float3{128, 129, 0} / 65535.f});
+        sender.sendEnhanced({linalg::aliases::float3{128, 129, 0} / 65535.f});
         const auto* data = sender.packets[0].data.data() + 10;
         require((data[0] * 256 + data[1]) == (stabilize ? 0 : 128));
         require((data[2] * 256 + data[3]) == (stabilize ? 257 : 129));
     }
     // Warm up _rgbw16Buffer before zero-allocation steady-state check
     sender.packetCount = 0;
-    sender.writeDdpRgbw64(skFloat);
+    sender.sendEnhanced(skFloat);
 #endif
     allocations = 0; tracking = true;
     for (unsigned i = 0; i < 1000; ++i) {
@@ -301,7 +306,7 @@ int main() {
         sender.packetCount = 0;
         sender.writeDdpRgb48(skFloat);
         sender.packetCount = 0;
-        sender.writeDdpRgbw64(skFloat);
+        sender.sendEnhanced(skFloat);
 #endif
     }
     tracking = false;

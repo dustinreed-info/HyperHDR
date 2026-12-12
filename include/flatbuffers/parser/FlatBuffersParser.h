@@ -60,6 +60,8 @@ namespace FlatBuffersParser
 		uint32_t captureSession, captureSkipped, captureWaits, captureLastWaitMs, captureGaps, captureLastGapMs;
 		uint32_t capturePeakMs, capturePeakAgeMs;
 		uint32_t captureBufferFpsMilli, captureRepeatReads;
+		uint8_t captureRange;
+		bool captureGame;
 	};
 
 

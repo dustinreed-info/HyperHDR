@@ -1,4 +1,5 @@
 #include <led-drivers/LedDeviceWrapper.h>
+#include <led-drivers/IceStudio.h>
 
 #include <led-drivers/LedDevice.h>
 #include <led-drivers/LedDeviceManufactory.h>
@@ -35,6 +36,11 @@ void LedDeviceWrapper::createLedDevice(QJsonObject config, int smoothingInterval
 
 	_ledDevice.reset();
 
+	_studio.reset();
+	if (config["type"].toString() == "wled" && config["useDdp"].toBool() &&
+		config["ddp16bit"].toBool() && config["enable_ice_rgbw"].toBool())
+		_studio = std::make_shared<IceStudio>(config, _ownerInstance->icePath());
+
 	config["smoothingRefreshTime"] = smoothingInterval;
 	config["smoothingAntiFlickeringFilter"] = antiFlickeringFilter;
 
@@ -53,6 +59,7 @@ void LedDeviceWrapper::createLedDevice(QJsonObject config, int smoothingInterval
 			}
 		);
 		_ledDevice->setInstanceIndex(instanceIndex);
+		_ledDevice->setIceStudio(_studio);
 
 		// setup thread management
 		if (!disableOnStartup)
@@ -141,6 +148,16 @@ QString LedDeviceWrapper::getActiveDeviceType() const
 QJsonObject LedDeviceWrapper::outputStats() const
 {
 	return _ledDevice ? _ledDevice->outputStats() : QJsonObject{};
+}
+
+QJsonObject LedDeviceWrapper::iceCommand(const QJsonObject& request, bool readOnly)
+{
+	return _studio ? _studio->command(request, readOnly) : QJsonObject{};
+}
+
+void LedDeviceWrapper::setIceSource(const QJsonObject& sample)
+{
+	if (_studio) _studio->setSource(sample["range"].toInt(), sample["game"].toBool());
 }
 
 QJsonObject LedDeviceWrapper::rgbwPreview() const

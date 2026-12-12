@@ -56,9 +56,10 @@ class HyperHdrInstance : public QObject
 	Q_OBJECT
 
 public:
-	HyperHdrInstance(quint8 instance, bool disableOnstartup, QString name);
+	HyperHdrInstance(quint8 instance, bool disableOnstartup, QString name, QString rootPath);
 	~HyperHdrInstance();
 	
+	QString icePath() const { return _icePath; }
 	quint8 getInstanceIndex() const { return _instIndex; }
 	QSize getLedGridSize() const { return _ledGridSize; }
 	bool getScanParameters(size_t led, double& hscanBegin, double& hscanEnd, double& vscanBegin, double& vscanEnd) const;
@@ -73,6 +74,7 @@ public slots:
 	QJsonObject getAverageColor();
 	QJsonObject getAmbilight(QString poll);
 	QJsonObject rgbwPreview() const;
+	QJsonObject iceCommand(QJsonObject request);
 	QJsonObject samplingMap() const;
 	void snapshotPreview(PreviewFrame& frame, const QString& overlay);
 	bool hasPriority(int priority);
@@ -153,9 +155,11 @@ private:
 	QJsonObject _controllerSample;
 	bool _controllerBusy = false;
 	bool _pollPending = false;
+	void refreshIceSource();
 	void pollController(const QString& host, const QString& poll);
 
 	const quint8	_instIndex;
+	const QString _icePath;
 	QTime			_bootEffect;
 	LedString		_ledString;
 

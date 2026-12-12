@@ -46,6 +46,8 @@ $(document).ready(function() {
 
 	function configureStage(device = window.serverConfig?.device) {
 		const rgbw = device?.type === 'wled' && device.useDdp && device.ddp16bit && device.enable_ice_rgbw;
+		const iceButton = document.getElementById('ice_open');
+		if (iceButton) iceButton.hidden = !rgbw;
 		stage.hidden = false;
 		stage.classList.add('d-inline-block');
 		for (const option of stage.options) {
@@ -151,7 +153,7 @@ $(document).ready(function() {
 	};
 
 	function takeCareButton() {
-		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 670 : 805);
+		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 670 : 906);
 		$('#leds_brighter span').toggleClass('visually-hidden', compact);
 		const labels = ['toggleleds', 'togglelednumber', 'togglelivevideo', 'screenshot'];
 		labels.forEach((key, i) => {

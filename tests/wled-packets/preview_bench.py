@@ -67,6 +67,51 @@ def measure(ws, seconds, legacy):
     return report
 
 
+def compare(send, args):
+    """Sample the two computed outputs on the same tick, without starting a video stream."""
+    start = time.monotonic()
+    last = identity = None
+    received = bright = near = 0
+    engines = ('standard', 'enhanced')
+    stats = {key: dict(noWhite=0, sumWhite=0, maxWhite=0) for key in engines}
+    tan = 3
+    while time.monotonic() - start < args.seconds:
+        result = send(tan, 'current-state', 'ice', action='compare', instance=args.instance)
+        tan += 1
+        frame = result.get('sample')
+        if frame and frame['serial'] != last:
+            last = frame['serial']
+            received += 1
+            n = len(frame['standard']) // 4
+            current = (result['source'], result['profile'], result['engine'], result['revision'], n)
+            if identity and current != identity:
+                raise RuntimeError('Scene routing or calibration changed. Repeat with a stable source.')
+            identity = current
+            if n == 0 or any(len(frame[k]) != 4*n for k in engines):
+                raise RuntimeError('Incomplete paired frame')
+            if max(frame['standard']) >= args.min_peak * 257:
+                bright += 1
+                peaks = []
+                for k in engines:
+                    v = frame[k]
+                    peaks.append(v.index(max(v)) // 4)
+                    white = v[3::4]
+                    stats[k]['sumWhite'] += sum(white)
+                    stats[k]['noWhite'] += max(white) == 0
+                    stats[k]['maxWhite'] = max(stats[k]['maxWhite'], max(white))
+                distance = abs(peaks[0] - peaks[1])
+                near += min(distance, n-distance) <= 1
+        time.sleep(.08)
+    if not bright:
+        raise RuntimeError('No paired samples above the minimum drive')
+    for row in stats.values():
+        row['maxWhite'] = round(row['maxWhite']/257, 3)
+        row['sumWhite'] = round(row['sumWhite']/257, 3)
+    return dict(seconds=args.seconds, source=identity[0], profile=identity[1], active=identity[2],
+                leds=identity[4], samples=received, minimumDrive=args.min_peak, selected=bright,
+                peaksWithinOne=near, drive=stats)
+
+
 def run(args):
     import websocket
     password = getpass('HyperHDR administrator password: ')
@@ -80,11 +125,13 @@ def run(args):
                 if reply.get('tan') == tan:
                     if not reply.get('success'):
                         raise RuntimeError(f'HyperHDR refused {command}')
-                    return
+                    return reply.get('info', {})
             raise RuntimeError('No matching reply')
 
         send(1, 'authorize', 'login', password=password)
         send(2, 'instance', 'switchTo', instance=args.instance)
+        if args.ice:
+            return compare(send, args)
         options = {} if args.legacy else dict(fps=args.fps, generation=1, overlay=args.overlay)
         send(3, 'ledcolors', 'imagestream-start', **options)
         return measure(ws, args.seconds, args.legacy)
@@ -97,8 +144,12 @@ if __name__ == '__main__':
     parser.add_argument('--seconds', type=int, default=20)
     parser.add_argument('--fps', type=int, choices=(0, 30, 60, 120, 144), default=0)
     parser.add_argument('--overlay', choices=('none', 'input', 'sampling', 'output', 'white'), default='input')
+    parser.add_argument('--ice', action='store_true', help='Sample R10 paired output instead of video')
+    parser.add_argument('--min-peak', type=int, default=60, help='Minimum Standard drive on any channel, 0 to 255')
     parser.add_argument('--legacy', action='store_true', help='JPEG-only protocol for comparison with R8')
     args = parser.parse_args()
+    if not 0 <= args.min_peak <= 255 or (args.legacy and args.ice):
+        parser.error('ICE requires R10 and a peak between 0 and 255')
     if not 2 <= args.seconds <= 600:
         parser.error('Choose a window between 2 and 600 seconds')
     print(json.dumps(run(args), indent=2))

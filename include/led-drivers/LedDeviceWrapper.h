@@ -9,6 +9,7 @@
 #include <image/ColorRgb.h>
 #include <utils/Components.h>
 
+class IceStudio;
 class LedDevice;
 class HyperHdrInstance;
 
@@ -28,6 +29,8 @@ public:
 	bool enabled() const;
 	QJsonObject outputStats() const;
 	QJsonObject rgbwPreview() const;
+	QJsonObject iceCommand(const QJsonObject& request, bool readOnly);
+	void setIceSource(const QJsonObject& sample);
 	unsigned int getLedCount() const;
 	void identifyLed(const QJsonObject& params);
 	int hasLedClock();
@@ -38,6 +41,7 @@ public slots:
 
 private:
 	HyperHdrInstance* _ownerInstance;
+	std::shared_ptr<IceStudio> _studio;
 	std::unique_ptr<LedDevice, void(*)(LedDevice*)> _ledDevice;
 	bool              _enabled;
 };

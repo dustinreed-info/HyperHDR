@@ -48,6 +48,7 @@ public:
 	virtual QJsonObject discover(const QJsonObject& params);
 	virtual QString discoverFirst();
 	virtual QJsonObject outputStats() const { return {}; }
+	virtual void setIceStudio(std::shared_ptr<class IceStudio>) {}
 	virtual QJsonObject rgbwPreview() { return {}; }
 	virtual QJsonObject getProperties(const QJsonObject& params);
 	virtual void identify(const QJsonObject& /*params*/) {}

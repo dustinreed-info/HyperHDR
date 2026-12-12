@@ -24,11 +24,11 @@ int main(int argc,char** argv) {
  hyperionnet_Image_ref_t req;
  if(argc==1) {
   hyperionnet_RawImage_ref_t raw=hyperionnet_RawImage_create(&b,img,2,2);
-  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_RawImage(raw),-1,1,60050,2,7,1234,5,6,87,9,101,2500,930,59940,155);
+  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_RawImage(raw),-1,1,60050,2,7,1234,5,6,87,9,101,2500,930,59940,155,4,1);
  } else {
   flatbuffers_uint8_vec_ref_t uv=flatcc_builder_create_type_vector(&b,data,2);
   hyperionnet_NV12Image_ref_t raw=hyperionnet_NV12Image_create(&b,img,uv,2,2,2,2);
-  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_NV12Image(raw),-1,4,60050,2,7,1234,5,6,87,9,101,2500,930,59940,155);
+  req=hyperionnet_Image_create(&b,hyperionnet_ImageType_as_NV12Image(raw),-1,4,60050,2,7,1234,5,6,87,9,101,2500,930,59940,155,4,1);
  }
  hyperionnet_Request_create_as_root(&b,hyperionnet_Command_as_Image(req));
  size_t size;
@@ -60,6 +60,7 @@ int main(){
   flatbuffers::Verifier fourth(data,n);
   assert(r4::VerifyRequestBuffer(fourth));
   assert(r4::GetRequest(data)->command_as_Image()->capture_session()==1234);
+  assert(image->capture_range()==4 && image->capture_game());
   assert(image->capture_buffer_fps_milli()==59940 && image->capture_repeat_reads()==155);
   assert(image->capture_peak_ms()==2500 && image->capture_peak_age_ms()==930);
   auto* old=legacy::GetRequest(data)->command_as_Image();
@@ -72,6 +73,7 @@ int main(){
  auto im=legacy::CreateImage(b,legacy::ImageType_RawImage,raw.Union(),-1);
  b.Finish(legacy::CreateRequest(b,legacy::Command_Image,im.Union()));
  auto image=hyperhdrnet::GetRequest(b.GetBufferPointer())->command_as_Image();
+ assert(image->capture_range()==0 && !image->capture_game());
  assert(image->capture_source()==0 && image->data_as_RawImage()->data()->Get(1)==5);
  b.Clear();
  auto oldRaw=previous::CreateRawImage(b,b.CreateVector(p,3),1,1);

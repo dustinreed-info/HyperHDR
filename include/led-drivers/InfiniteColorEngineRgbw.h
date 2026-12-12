@@ -16,7 +16,7 @@ class InfiniteColorEngineRgbw
 public:
 	static void stabilizeNearBlack(std::vector<uint16_t>& output);
 	void renderRgbwFrame(const std::vector<linalg::aliases::float3>& infiniteColors, const int currentInterval, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint8_t>& output, size_t writeIndex, LedString::ColorOrder colorOrder);
-	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder) const;
+	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder, float colorReserve = 0.0f) const;
 
 private:
 	template<bool CustomWhiteTemp>

@@ -1,5 +1,6 @@
 // Local-HyperHDR includes
 #include <led-drivers/net/DriverNetWled.h>
+#include <led-drivers/IceStudio.h>
 #include <infinite-color-engine/ColorSpace.h>
 #include <HyperhdrConfig.h>
 #include <QString>
@@ -64,7 +65,6 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 		_ddp16bit = deviceConfig["ddp16bit"].toBool(false);
 		Debug(_log, "DDP 16-bit RGB : {:s}", (_ddp16bit) ? "true" : "false");
 
-		_stabilizeNearBlack = deviceConfig["stabilizeNearBlack"].toBool(false);
 		_enable_ice_rgbw = deviceConfig["enable_ice_rgbw"].toBool(false);
 		_ice_white_mixer_threshold = static_cast<float>(deviceConfig["ice_white_mixer_threshold"].toDouble(0.0));
 		_ice_white_led_intensity = static_cast<float>(deviceConfig["ice_white_led_intensity"].toDouble(1.8));
@@ -418,18 +418,14 @@ int DriverNetWled::writeDdpRgb48(const std::vector<linalg::aliases::float3>& col
 	return (ledCount <= maxChunkLeds) ? lastRc : static_cast<int>(totalBytes);
 }
 
-// Encode float3 RGB frames through ICE RGBW as 16-bit big-endian DDP RGBW64 (dataType 0x1C) with zero per-frame heap allocations.
-int DriverNetWled::writeDdpRgbw64(const std::vector<linalg::aliases::float3>& colors)
+// Send the selected ICE channels as 16-bit big-endian DDP RGBW64 (dataType 0x1C) with zero per-frame heap allocations.
+int DriverNetWled::writeDdpRgbw64(const std::vector<uint16_t>& channels)
 {
 	constexpr std::size_t ddpHeader = 10;
 	constexpr std::size_t bytesPerLed = 8;
 	constexpr std::size_t maxChunkLeds = 180; // 180 * 8 = 1440 bytes + 10-byte header = 1450 bytes
-	const std::size_t ledCount = colors.size();
+	const std::size_t ledCount = channels.size() / 4;
 	const std::size_t totalBytes = ledCount * bytesPerLed;
-
-	_infiniteColorEngineRgbw.renderRgbwFrame16(colors, _ice_white_mixer_threshold, _ice_white_led_intensity, _ice_white_temperatur, _rgbw16Buffer, _colorOrder);
-	if (_stabilizeNearBlack)
-		InfiniteColorEngineRgbw::stabilizeNearBlack(_rgbw16Buffer);
 
 	_ddpSequenceNum = (_ddpSequenceNum % 0x0F) + 1;
 
@@ -454,7 +450,7 @@ int DriverNetWled::writeDdpRgbw64(const std::vector<linalg::aliases::float3>& co
 		_udpPacket[9] = static_cast<uint8_t>(chunkBytes & 0xFF);
 
 		uint8_t* dst = _udpPacket.data() + ddpHeader;
-		const uint16_t* src = _rgbw16Buffer.data() + ledOffset * 4;
+		const uint16_t* src = channels.data() + ledOffset * 4;
 		for (std::size_t i = 0; i < chunkLeds * 4; ++i)
 		{
 			const uint16_t v = src[i];
@@ -499,9 +495,15 @@ std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonli
 
 	if (useRgbw64)
 	{
-		const int result = writeDdpRgbw64(*nonlinearRgbColors);
+		if (!_studio) return {true, -1};
+		const auto& channels = _studio->render(*nonlinearRgbColors, _currentInterval, _colorOrder);
+		const int result = writeDdpRgbw64(channels);
 		if (result >= 0)
-			_preview.offer(_rgbw16Buffer, _colorOrder, _ice_white_temperatur, _ice_white_led_intensity);
+		{
+			const auto& tuning = _studio->active();
+			_preview.offer(channels, _colorOrder, tuning.white, tuning.intensity);
+			_studio->submitted();
+		}
 		return { true, result };
 	}
 

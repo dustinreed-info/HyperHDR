@@ -206,6 +206,11 @@ void FlatBuffersServerConnection::readyRead()
 						{"width", flatImage.width}, {"height", flatImage.height},
 						{"fps", flatImage.captureFpsMilli / 1000.0},
 						{"restarts", double(flatImage.captureRestarts)}, {"errors", double(flatImage.captureErrors)}};
+					if (flatImage.captureSource == 1 && flatImage.captureRange <= 4)
+					{
+						sample["range"] = int(flatImage.captureRange);
+						sample["game"] = flatImage.captureGame;
+					}
 					if (flatImage.captureBufferFpsMilli && flatImage.captureSource == 1) {
 						sample["bufferFps"] = flatImage.captureBufferFpsMilli / 1000.0;
 						sample["repeatReads"] = double(flatImage.captureRepeatReads);

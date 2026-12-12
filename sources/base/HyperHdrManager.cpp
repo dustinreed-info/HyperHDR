@@ -316,7 +316,7 @@ bool HyperHdrManager::startInstance(quint8 inst, QObject* caller, int tan, bool 
 			auto hyperhdr = std::shared_ptr<HyperHdrInstance>(
 				new HyperHdrInstance(inst,
 					disableOnStartup,
-					_instanceTable->getNamebyIndex(inst)),
+					_instanceTable->getNamebyIndex(inst), _rootPath),
 				[](HyperHdrInstance* oldInstance) {
 					THREAD_REMOVER(QString("HyperHDR instance at index = %1").arg(oldInstance->getInstanceIndex()),
 						oldInstance->thread(), oldInstance);

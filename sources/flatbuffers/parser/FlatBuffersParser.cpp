@@ -184,6 +184,8 @@ int FlatBuffersParser::decodeIncomingFlatbuffersFrame(void* builder, const uint8
 			image.capturePeakAgeMs = flatImage->capture_peak_age_ms();
 			image.captureBufferFpsMilli = flatImage->capture_buffer_fps_milli();
 			image.captureRepeatReads = flatImage->capture_repeat_reads();
+			image.captureRange = flatImage->capture_range();
+			image.captureGame = flatImage->capture_game();
 
 			const void* rawFlatImage;
 			if ((rawFlatImage = flatImage->data_as_RawImage()) != nullptr)

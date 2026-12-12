@@ -10,11 +10,14 @@
 		"subcommand" : {
 			"type" : "string",
 			"required" : true,
-			"enum" : ["average-color", "ambilight"]
+			"enum" : ["average-color", "ambilight", "ice"]
 		},
 		"tan" : {
 			"type" : "integer"
 		},
+		"action": { "type": "string", "enum": ["read","try","save","restore","undo","compare"] },
+		"revision": { "type": "integer", "minimum": 0 },
+		"bank": { "type": "string", "maxLength": 16384 },
 		"warmChart": { "type": "boolean" },
 		"poll": {
 			"type": "string",

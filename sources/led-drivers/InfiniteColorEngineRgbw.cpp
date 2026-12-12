@@ -101,12 +101,12 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 
 	float actualMotionThreshold = (currentInterval > 0 && currentInterval < 17) ? motionThreshold * (currentInterval / 17.0): motionThreshold;
 	if (highRefresh)
-		actualMotionThreshold = 0.0f; // >=100 Hz: keep slow-gradient temporal dithering active (50-60 Hz cycle is invisible)
+		actualMotionThreshold = 0.0f; // Keep slow-gradient dithering active on the high-refresh byte path.
 	const float3 safeWhitePoint = linalg::clamp(whitePointRgb, 0.0f, 1.0f);
 	const bool customWhite = safeWhitePoint != float3{ 1.0f };
 	const float3 invWhitePointRgb = whiteReciprocal(safeWhitePoint);
 	const float invRamp = whiteMixerThreshold255 < 255.0f ? 1.0f / (255.0f - whiteMixerThreshold255) : 0.0f;
-	const float intensity = invRamp > 0.0f && linalg::maxelem(safeWhitePoint) > 0.0f ? whiteLedIntensity : 0.0f;
+	const float intensity = linalg::maxelem(safeWhitePoint) > 0.0f ? whiteLedIntensity : 0.0f;
 
 	for (; colorIt != infiniteColors.cend(); ++colorIt, ++stateIt)
 	{
@@ -118,15 +118,15 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 }
 
 void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const float3& whitePointRgb,
-											std::vector<uint16_t>& output, LedString::ColorOrder colorOrder) const
+											std::vector<uint16_t>& output, LedString::ColorOrder colorOrder, float colorReserve) const
 {
 	const size_t ledCount = infiniteColors.size();
 	output.resize(ledCount * 4);
 
 	const float threshold = std::clamp(whiteMixerThreshold, 0.0f, 1.0f);
 	const float3 white = linalg::clamp(whitePointRgb, 0.0f, 1.0f);
-	const bool enabled = threshold < 1.0f && whiteLedIntensity > denom && linalg::maxelem(white) > 0.0f;
-	const float invRamp = enabled ? 1.0f / (1.0f - threshold) : 0.0f;
+	const bool enabled = whiteLedIntensity > denom && linalg::maxelem(white) > 0.0f;
+	const float invRamp = enabled && threshold < 1.0f ? 1.0f / (1.0f - threshold) : 0.0f;
 	const float invIntensity = enabled ? 65535.0f / whiteLedIntensity : 0.0f;
 	const float3 inverse = whiteReciprocal(white);
 	const bool neutral = white == float3{ 1.0f };
@@ -144,9 +144,17 @@ void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infin
 		if (enabled)
 		{
 			const float common = neutral ? linalg::minelem(rgb) : availableWhite(rgb, inverse);
-			if (common > threshold)
+			if (common > threshold || threshold == 1.0f)
 			{
-				const float mix = softWhiteMix(std::min((common - threshold) * invRamp, 1.0f));
+				// Threshold 1 bypasses the soft mixer. An optional RGB reserve
+				// tapers white away from neutral, retaining the balance in RGB.
+				float mix = threshold == 1.0f ? 1.0f : softWhiteMix(std::min((common - threshold) * invRamp, 1.0f));
+				if (colorReserve > 0.0f && threshold < 1.0f)
+				{
+					const float peak = linalg::maxelem(rgb);
+					const float chroma = (peak - linalg::minelem(rgb)) / std::max(peak, denom);
+					mix *= 1.0f - std::min(colorReserve, 1.0f) * chroma * chroma;
+				}
 				// Quantize W first, then subtract exactly what the receiver will
 				// see. Never round W beyond the limiting calibrated channel.
 				const float limit = std::min(common * invIntensity, 65535.0f);
@@ -235,7 +243,7 @@ byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDS
 		// Divide by whitePointRgb so whitePointRgb * w * intensity never exceeds base255 on any channel,
 		// and floor w_output so sub-W luminance stays in RGB without negative clamping or W=0<->1 flicker.
 		const float common = std::max(0.0f, (CustomWhiteTemp) ? availableWhite(base255, invWhitePointRgb) : linalg::minelem(base255));
-		const float w_factor = std::clamp((common - whiteMixerThreshold255) * invRamp, 0.0f, 1.0f);
+		const float w_factor = invRamp == 0.0f ? 1.0f : std::clamp((common - whiteMixerThreshold255) * invRamp, 0.0f, 1.0f);
 		const float base_w_amount = common * w_factor;
 		const float w_output = std::min(255.0f, std::floor(base_w_amount / whiteLedIntensity));
 		const float3 rgbSub = (CustomWhiteTemp) ? (whitePointRgb * (w_output * whiteLedIntensity)) : float3{ w_output * whiteLedIntensity };

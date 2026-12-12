@@ -596,7 +596,19 @@ void HyperAPI::handleCurrentStateCommand(const QJsonObject& message, const QStri
 	const QString& subc = message["subcommand"].toString().trimmed();
 	int instance = message["instance"].toInt(0);
 
-	if (subc == "ambilight")
+	if (subc == "ice")
+	{
+		if (!BaseAPI::isAdminAuthorized() || !_hyperhdr || instance != getCurrentInstanceIndex())
+		{
+			sendErrorReply("Select an authorized instance", command + "-" + subc, tan);
+			return;
+		}
+		QJsonObject result;
+		SAFE_CALL_1_RET(_hyperhdr.get(), iceCommand, QJsonObject, result, QJsonObject, message);
+		if (result.isEmpty()) sendErrorReply("Check RGBW64 setup, profile values and revision", command + "-" + subc, tan);
+		else sendSuccessDataReply(QJsonDocument(result), command + "-" + subc, tan);
+	}
+	else if (subc == "ambilight")
 	{
 		QJsonObject result;
 		const QString poll = message["poll"].toString("auto");
