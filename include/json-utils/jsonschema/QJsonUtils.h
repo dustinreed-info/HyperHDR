@@ -380,30 +380,26 @@ private:
 							}
 
 							QJsonArray array = subValue.toArray();
-							QJsonArray json_array;
-
-							for (QJsonArray::iterator j = array.begin(); j != array.end(); ++j)
+							if (arrayLevel >= 0)
 							{
-								if (!path.isEmpty())
+								// A schema correction belongs to one element. Recursing through
+								// its siblings can overwrite valid groups or scan coordinates.
+								if (arrayLevel < array.size())
 								{
-									QJsonObject arr;
-									modifyValue(*j, arr, path, newValue, property);
-									subValue = arr;
+									if (!path.isEmpty())
+									{
+										QJsonObject item;
+										modifyValue(array.at(arrayLevel), item, path, newValue, property);
+										array.replace(arrayLevel, item);
+									}
+									else if (newValue.isNull())
+										array.removeAt(arrayLevel);
+									else
+										array.replace(arrayLevel, newValue);
 								}
-								else if (newValue != QJsonValue::Null)
-									subValue = newValue;
-								else
-									continue;
-
-								if (!subValue.toObject().isEmpty())
-									json_array.append(subValue);
-								else if (newValue != QJsonValue::Null && arrayLevel != -1)
-									json_array.append((j - array.begin() == arrayLevel) ? subValue : *j);
+								target[propertyName] = array;
 							}
-
-							if (!json_array.isEmpty())
-								target[propertyName] = json_array;
-							else if (newValue != QJsonValue::Null && arrayLevel == -1)
+							else if (!newValue.isNull())
 								target[propertyName] = newValue;
 						}
 						else

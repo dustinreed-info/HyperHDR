@@ -27,6 +27,7 @@ public:
 	void setSize(unsigned width, unsigned height);
 	void resetInput();
 	QJsonObject cropStats() const;
+	QJsonObject samplingMap() const { return _colorAveraging ? _colorAveraging->samplingMap() : QJsonObject{}; }
 	void setLedString(const LedString& ledString);
 	bool blackBorderDetectorEnabled() const;
 	int getLedMappingType() const;

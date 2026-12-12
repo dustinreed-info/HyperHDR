@@ -295,8 +295,11 @@ async function __sendAsync(data)
 		if (subc)
 			cmd = `${cmd}-${subc}`;
 
-		let func = (e) =>
+		const socket = window.websocket;
+		const func = (e) =>
 		{
+			// Binary preview frames and command replies share the same socket.
+			if (typeof e.data !== 'string') return;
 			let rdata;
 
 			try
@@ -305,22 +308,22 @@ async function __sendAsync(data)
 			}
 			catch (error)
 			{
-				console.error("[window.websocket::onmessage] ", error);
-				resolve(false);
+				return;
 			}
 
-			if (rdata.command == cmd && rdata.tan == tan)
+			if (rdata?.command == cmd && rdata.tan == tan)
 			{
-				window.websocket.removeEventListener('message', func);
+				clearTimeout(timer);
+				socket.removeEventListener('message', func);
 				resolve(rdata);
 			}
 		};
 
 		// after 7 sec we resolve false
-		setTimeout(() => { window.websocket.removeEventListener('message', func); resolve(false); }, 7000);
+		const timer = setTimeout(() => { socket.removeEventListener('message', func); resolve(false); }, 7000);
 
-		window.websocket.addEventListener('message', func);
-		window.websocket.send(JSON.stringify(data) + '\n');
+		socket.addEventListener('message', func);
+		socket.send(JSON.stringify(data) + '\n');
 	})
 }
 
@@ -431,10 +434,10 @@ function requestServerConfig()
 	sendToHyperhdr("config", "getconfig");
 }
 
-function requestLedColorsStart(rgbw = false)
+function requestLedColorsStart(rgbw = false, sampling = false)
 {
 	window.ledStreamActive = true;
-	sendToHyperhdr("ledcolors", "ledstream-start", rgbw ? '"rgbw":true' : "");
+	sendToHyperhdr("ledcolors", "ledstream-start", rgbw ? '"rgbw":true' : sampling ? '"sampling":true' : "");
 }
 
 function requestLedColorsStop()

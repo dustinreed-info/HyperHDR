@@ -26,7 +26,7 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
       };
       window.getStorage = () => null;
       window.setClassByBool = () => {};
-      window.requestLedColorsStart = rgbw => { window.ledStreamActive = true; window.wantOutput = rgbw; };
+      window.requestLedColorsStart = (rgbw, sampling) => { window.wantSampling = sampling; window.ledStreamActive = true; window.wantOutput = rgbw; };
       window.requestLedImageStart = () => window.imageStreamActive = true;
       window.requestLedImageStop = () => window.imageStreamActive = false;
       window.urls = new Set();
@@ -35,6 +35,18 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
       URL.revokeObjectURL = url => { urls.delete(url); revoke(url); };
     });
     await page.addScriptTag({content:source('js/live_preview.js')});
+    const rpc = source('js/hyperhdr.js');
+    await page.addScriptTag({content:rpc.slice(rpc.indexOf('async function __sendAsync'), rpc.indexOf('// wrapped server commands'))});
+    assert.equal(await page.evaluate(async () => {
+      const ws = window.websocket = new EventTarget();
+      ws.send = () => {};
+      const request = {command:'current-state', subcommand:'ambilight', tan:7};
+      const reply = __sendAsync(request);
+      for (const data of [new Blob(['binary']), '{', 'null', '{"command":"other","tan":7}',
+          '{"command":"current-state-ambilight","tan":7,"success":true}'])
+        ws.dispatchEvent(new MessageEvent('message', {data}));
+      return (await reply).success;
+    }), true);
     await page.waitForFunction(()=> $.isReady);
     await page.click('#btn_open_ledsim');
     await page.waitForSelector('#leds_preview_canv');
@@ -54,6 +66,36 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await page.selectOption('#leds_stage','input');
     assert.equal(await page.evaluate(()=>wantOutput), false);
     await page.evaluate(()=> document.getElementById('leds_toggle_live_video').click());
+    await page.selectOption('#leds_stage','sampling');
+    assert.deepEqual(await page.evaluate(()=>[wantSampling,wantOutput]), [true,false]);
+    await page.evaluate(async () => {
+      window.labels = [];
+      const canvas = document.getElementById('leds_preview_canv');
+      const ctx = canvas.getContext('2d');
+      const text = ctx.fillText.bind(ctx);
+      ctx.fillText = (...args) => { labels.push(args[0]); text(...args); };
+      const tile = document.createElement('canvas');
+      const paint = tile.getContext('2d');
+      paint.fillStyle = '#fa6500';
+      paint.fillRect(0,0,tile.width,tile.height);
+      const blob = await new Promise(resolve => tile.toBlob(resolve));
+      $(hyperhdr).trigger({type:'cmd-image-stream-frame', response:blob});
+      canvas.onpointerdown({offsetX:canvas.clientWidth * .4, offsetY:canvas.clientHeight * .4});
+    });
+    await page.waitForFunction(()=>urls.size===0);
+    const sampling = {width:100,height:80,applied:[5,15,10,20],boxes:[[10,5,70,60,4200,0]]};
+    await feed({sampling,leds:[249,101,0]});
+    const labels = await page.evaluate(()=>window.labels);
+    assert.ok(labels.includes('Crop (px)  T 5  B 15  L 10  R 20'));
+    assert.ok(labels.includes('Preview RGB  250 101 0'));
+    assert.ok(labels.includes('LED 0  RGB 249 101 0  · 4200 samples'));
+    await feed({sampling:{...sampling,boxes:[null]},leds:[0,0,0]});
+    assert.equal(await page.evaluate(()=>labels.filter(x=>x.startsWith('LED ')).length),1);
+    await feed({sampling:{},leds:[]});
+    await feed(ice);
+    assert.equal(await page.evaluate(()=>labels.at(-1)), 'Waiting for video samples');
+    await page.selectOption('#leds_stage','input');
+    assert.equal(await page.evaluate(()=>wantSampling),false);
     await page.evaluate(()=>{
       for(let i=0;i<10;++i)
         $(hyperhdr).trigger({type:'cmd-image-stream-frame',response:new Blob(['invalid'])});
@@ -66,6 +108,6 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     });
     assert.equal(await page.evaluate(()=>urls.size),0);
     assert.deepEqual(errors, []);
-    console.log('Live preview passed: input, mixed output, white, missing and late samples, decode failures and stop');
+    console.log('Live preview passed: input, mixed output, white, sampling, RGB probe, concurrent replies, missing and late samples, decode failures and stop');
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -468,6 +468,14 @@ QJsonObject HyperHdrInstance::rgbwPreview() const
 	return _ledDeviceWrapper ? _ledDeviceWrapper->rgbwPreview() : QJsonObject{};
 }
 
+QJsonObject HyperHdrInstance::samplingMap() const
+{
+	constexpr uint32_t staleMs = 2000;
+	if (!_imageProcessor || !_receivedFrames || _framePriority != getCurrentPriority() || _arrivals.age() >= staleMs)
+		return {};
+	return _imageProcessor->samplingMap();
+}
+
 QJsonObject HyperHdrInstance::getAmbilight(QString poll)
 {
 	const int priority = getCurrentPriority();

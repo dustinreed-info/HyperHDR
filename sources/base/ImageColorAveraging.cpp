@@ -97,6 +97,7 @@ ImageColorAveraging::ImageColorAveraging(
 	_mappingType = mappingType;
 
 	_colorsMap.reserve(leds.size());
+	_regions.reserve(leds.size());
 	_weightsMap.reserve(leds.size());
 	_weightSums.reserve(leds.size());
 	_bottomEdge.reserve(leds.size());
@@ -122,6 +123,8 @@ ImageColorAveraging::ImageColorAveraging(
 	for (int ledIndex = -1; const LedString::Led& led : leds)
 	{
 		ledIndex++;
+		// Keep the contributing bounds before disjoint groups are merged.
+		auto& region = _regions.emplace_back(Region{int(width), int(height), -1, -1, 0, led.group});
 
 		if ((led.maxX_frac - led.minX_frac) < 1e-6 || (led.maxY_frac - led.minY_frac) < 1e-6)
 		{
@@ -237,18 +240,19 @@ ImageColorAveraging::ImageColorAveraging(
 						const float gauss = std::exp(-2.3f * _edgeGradient * r2);
 						const float wNorm = (1.0f - _edgeGradient) + _edgeGradient * gauss;
 						const uint8_t w = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(std::lround(1.0f + 15.0f * wNorm)), 1, 16));
-						push_back_index(ledColor, y * width + x);
 						ledWeights.push_back(w);
 						weightSum += w;
 					}
-					else
-					{
-						push_back_index(ledColor, y * width + x);
-					}
+					push_back_index(ledColor, y * width + x);
+					region.left = std::min(region.left, int(x));
+					region.top = std::min(region.top, int(y));
+					region.right = std::max(region.right, int(x));
+					region.bottom = y;
 				}
 			}
 		}
 		totalCount += ledColor.size();
+		region.count = int(ledColor.size());
 		totalCapasity += ledColor.capacity();
 		_colorsMap.push_back(std::move(ledColor));
 		_weightsMap.push_back(std::move(ledWeights));
@@ -285,6 +289,35 @@ ImageColorAveraging::ImageColorAveraging(
 	}
 	Info(_log, "Total index number is: {:d} (memory: {:d}). User sparse processing is: {:s}, image size: {:d} x {:d}, area number: {:d}",
 		totalCount, totalCapasity, (sparseProcessing) ? "enabled" : "disabled", width, height, leds.size());
+}
+
+// A crop, layout or processing change constructs a new mapper. Serialize these
+// immutable bounds only for a preview client, on the instance thread.
+QJsonObject ImageColorAveraging::samplingMap() const
+{
+	if (!_samplingMap.isEmpty()) return _samplingMap;
+	QJsonArray boxes;
+	if (_mappingType == 1)
+	{
+		// Unicolor traverses the whole image independently of detected borders.
+		const int step = _sparseProcessing ? 2 : 1;
+		const int lastX = (int(_width) - 1) / step * step;
+		const int lastY = (int(_height) - 1) / step * step;
+		boxes.append(QJsonArray{0, 0, lastX + 1, lastY + 1, (lastX / step + 1) * (lastY / step + 1), 0});
+	}
+	else
+	{
+		for (const auto& box : _regions)
+		{
+			if (box.count == 0) boxes.append(QJsonValue::Null);
+			else boxes.append(QJsonArray{box.left, box.top, box.right - box.left + 1,
+				box.bottom - box.top + 1, box.count, box.group});
+		}
+	}
+	_samplingMap = {{"width", int(_width)}, {"height", int(_height)}, {"boxes", boxes},
+		{"unicolor", _mappingType == 1}, {"applied", _mappingType == 1 ? QJsonArray{0, 0, 0, 0} :
+			QJsonArray{int(_topBorder), int(_bottomBorder), int(_leftBorder), int(_rightBorder)}}};
+	return _samplingMap;
 }
 
 unsigned ImageColorAveraging::width() const

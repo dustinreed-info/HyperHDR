@@ -354,8 +354,9 @@
 						<div id="leds_canvas"></div>
 					</div>
 					<div data-role="footer" style="text-align: center;">
-						<select id="leds_stage" class="form-select form-select-sm w-auto align-middle" aria-label="Preview signal" title="Mapped input, estimated RGBW output before WLED brightness, or white drive only" hidden>
+						<select id="leds_stage" class="form-select form-select-sm w-auto align-middle" aria-label="Preview signal" title="Sampling map shows the applied crop and sample bounds. Point at the video to inspect preview RGB. ICE output is before WLED brightness." hidden>
 							<option value="input">Mapped input</option>
+							<option value="sampling">Sampling map</option>
 							<option value="output">ICE output</option>
 							<option value="white">White only</option>
 						</select>

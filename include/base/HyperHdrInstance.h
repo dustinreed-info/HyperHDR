@@ -71,6 +71,7 @@ public slots:
 	QJsonObject getAverageColor();
 	QJsonObject getAmbilight(QString poll);
 	QJsonObject rgbwPreview() const;
+	QJsonObject samplingMap() const;
 	bool hasPriority(int priority);
 	hyperhdr::Components getComponentForPriority(int priority);
 	hyperhdr::Components getCurrentPriorityActiveComponent();

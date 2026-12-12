@@ -59,6 +59,7 @@ namespace hyperhdr
 		unsigned bottomBorder() const;
 		unsigned leftBorder() const;
 		unsigned rightBorder() const;
+		QJsonObject samplingMap() const;
 
 		void process(std::vector<linalg::aliases::float3>& ledColors, const Image<ColorRgb>& image);
 
@@ -79,6 +80,11 @@ namespace hyperhdr
 		const uint32_t _chromaScale;
 
 		std::vector<std::vector<uint32_t>> _colorsMap;
+		struct Region {
+			int left, top, right, bottom, count, group;
+		};
+		std::vector<Region> _regions;
+		mutable QJsonObject _samplingMap;
 		std::vector<std::vector<uint8_t>> _weightsMap;
 		std::vector<uint64_t> _weightSums;
 		std::vector<bool> _bottomEdge; // LED samples the bottom edge, where subtitles are drawn

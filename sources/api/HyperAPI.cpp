@@ -902,12 +902,14 @@ void HyperAPI::handleLedColorsCommand(const QJsonObject& message, const QString&
 	if (subcommand == "ledstream-start")
 	{
 		const bool rgbw = message["rgbw"].toBool(false);
-		if (rgbw && !BaseAPI::isAdminAuthorized())
+		const bool sampling = message["sampling"].toBool(false);
+		if ((rgbw || sampling) && !BaseAPI::isAdminAuthorized())
 		{
 			sendErrorReply("No Authorization", command, tan);
 			return;
 		}
 		_rgbwPreview = rgbw;
+		_samplingPreview = sampling && !rgbw;
 		_currentLedValues.clear();
 		_streaming_leds_reply["success"] = true;
 		_streaming_leds_reply["command"] = command + "-ledstream-update";
@@ -1199,6 +1201,13 @@ void HyperAPI::streamLedcolorsUpdate(const QVector<ColorRgb>& ledColors)
 	}
 
 	result["leds"] = leds;
+	if (_samplingPreview)
+	{
+		QJsonObject map;
+		if (_hyperhdr && BaseAPI::isAdminAuthorized())
+			SAFE_CALL_0_RET(_hyperhdr.get(), samplingMap, QJsonObject, map);
+		result["sampling"] = map;
+	}
 	_streaming_leds_reply["result"] = result;
 
 	// send the result

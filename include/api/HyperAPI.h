@@ -67,6 +67,7 @@ private:
 	/// timer for led color refresh
 	QTimer* _ledStreamTimer;
 	bool _rgbwPreview = false;
+	bool _samplingPreview = false;
 
 	/// led stream refresh interval
 	qint64 _colorsStreamingInterval;

@@ -19,6 +19,10 @@
 			"type": "boolean",
 			"required": false
 		},
+		"sampling": {
+			"type": "boolean",
+			"required": false
+		},
 		"oneshot": {
 			"type" : "bool"
 		},

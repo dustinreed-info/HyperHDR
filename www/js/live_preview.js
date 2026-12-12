@@ -17,10 +17,21 @@ $(document).ready(function() {
 	var feedTimer, pendingImage;
 	const stage = document.getElementById('leds_stage');
 
+	let probe, videoReady = false;
+
+	function outputStage() {
+		return stage.value === 'output' || stage.value === 'white';
+	}
+
 	function configureStage(device = window.serverConfig?.device) {
-		stage.hidden = !(device?.type === 'wled' && device.useDdp && device.ddp16bit && device.enable_ice_rgbw);
-		stage.classList.toggle('d-inline-block', !stage.hidden);
-		if (stage.hidden && stage.value !== 'input') {
+		const rgbw = device?.type === 'wled' && device.useDdp && device.ddp16bit && device.enable_ice_rgbw;
+		stage.hidden = false;
+		stage.classList.add('d-inline-block');
+		for (const option of stage.options) {
+			if (option.value === 'output' || option.value === 'white')
+				option.hidden = option.disabled = !rgbw;
+		}
+		if (!rgbw && outputStage()) {
 			stage.value = 'input';
 			if (modalOpened && window.ledStreamActive) startColors();
 		}
@@ -28,7 +39,9 @@ $(document).ready(function() {
 
 	function startColors() {
 		ledsCanvasNodeCtx.clear();
-		requestLedColorsStart(stage.value !== 'input');
+		probe = null;
+		ledsCanvasNodeCtx.canvas.style.cursor = stage.value === 'sampling' ? 'crosshair' : '';
+		requestLedColorsStart(outputStage(), stage.value === 'sampling');
 	}
 
 	stage.addEventListener('change', function() {
@@ -190,6 +203,7 @@ $(document).ready(function() {
 	};
 
 	function resetImage(){
+		videoReady = false;
 		imageCanvasNodeCtx.fillStyle = "rgb(0,0,0)"
 		imageCanvasNodeCtx.fillRect(0, 0, canvas_width, canvas_height);
 
@@ -219,6 +233,73 @@ $(document).ready(function() {
 	$(window.hyperhdr).one("ready",function(){
 		getReady();		
 	});
+
+	// Boxes enclose the retained samples, including sparse and cone-trimmed regions.
+	function drawSampling(map, colors) {
+		const ctx = ledsCanvasNodeCtx;
+		ctx.clear();
+		ctx.save();
+		ctx.font = '12px monospace';
+		ctx.textAlign = 'left';
+		const label = (line, y) => {
+			const width = Math.min(canvas_width - 12, ctx.measureText(line).width + 16);
+			ctx.fillStyle = 'rgba(8,15,24,.88)';
+			ctx.fillRect(6, y, width, 21);
+			ctx.fillStyle = '#fff';
+			ctx.fillText(line, 14, y + 15, width - 16);
+		};
+		if (!map.width || !map.height || map.applied?.length !== 4 ||
+			map.boxes?.length !== (map.unicolor ? 1 : leds.length)) {
+			label('Waiting for video samples', 6);
+			ctx.restore();
+			return;
+		}
+		const sx = canvas_width / map.width, sy = canvas_height / map.height;
+		const [top, bottom, left, right] = map.applied;
+		const x = probe?.x * map.width, y = probe?.y * map.height;
+		let selected = -1, best = Infinity;
+		ctx.strokeStyle = 'rgba(255,255,255,.5)';
+		map.boxes.forEach((box, i) => {
+			if (!box) return;
+			const [bx, by, w, h] = box;
+			ctx.strokeRect(bx * sx, by * sy, w * sx, h * sy);
+			if (x >= bx && x < bx + w && y >= by && y < by + h) {
+				const distance = (x - bx - w / 2) ** 2 + (y - by - h / 2) ** 2;
+				if (distance < best) { best = distance; selected = i; }
+			}
+			if (toggleLedsNum && !map.unicolor) {
+				ctx.fillStyle = 'white';
+				ctx.fillText(i, bx * sx, by * sy + 12);
+			}
+		});
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = '#2ce9d2';
+		ctx.strokeRect(left * sx, top * sy, (map.width - left - right) * sx, (map.height - top - bottom) * sy);
+		const region = map.boxes[selected];
+		const group = region?.[5];
+		if (region) {
+			ctx.strokeStyle = '#ffd452';
+			ctx.fillStyle = 'rgba(255,212,82,.18)';
+			map.boxes.forEach((box, i) => {
+				if (!box || (i !== selected && !(group > 0 && box[5] === group))) return;
+				const [bx, by, w, h] = box;
+				ctx.fillRect(bx * sx, by * sy, w * sx, h * sy);
+				ctx.strokeRect(bx * sx, by * sy, w * sx, h * sy);
+			});
+		}
+		const base = probe?.y < .5 ? canvas_height - 72 : 6;
+		label(map.unicolor ? 'Whole frame' : 'Crop (px)  T ' + top + '  B ' + bottom + '  L ' + left + '  R ' + right, base);
+		if (probe && videoReady) {
+			// Read the displayed JPEG, never the overlay. Mapped LED values arrive independently.
+			const rgb = imageCanvasNodeCtx.getImageData(Math.floor(x * sx), Math.floor(y * sy), 1, 1).data;
+			label('Preview RGB  ' + Array.from(rgb.slice(0, 3)).join(' '), base + 22);
+		} else if (!probe) label('Point or tap to inspect', base + 22);
+		if (region && colors?.length >= (selected + 1) * 3) {
+			const target = map.unicolor ? 'All LEDs' : 'LED ' + selected + (group > 0 ? ' · Group ' + group : '');
+			label(target + '  RGB ' + colors.slice(3 * selected, 3 * selected + 3).join(' ') + '  · ' + region[4] + ' samples', base + 44);
+		}
+		ctx.restore();
+	}
 
 	function printLedsToCanvas(colors)
 	{
@@ -349,6 +430,13 @@ $(document).ready(function() {
 		imageCanvasNodeCtx = document.getElementById("image_preview_canv").getContext("2d");
 		ledsCanvasNodeCtx = document.getElementById("leds_preview_canv").getContext("2d");
 		ledsCanvasNodeCtx.strokeStyle = "rgb(80,80,80)";
+		const overlay = ledsCanvasNodeCtx.canvas;
+		overlay.style.cursor = stage.value === 'sampling' ? 'crosshair' : '';
+		overlay.onpointerdown = overlay.onpointermove = e => {
+			if (stage.value === 'sampling' && window.ledStreamActive)
+				probe = {x: e.offsetX / overlay.clientWidth, y: e.offsetY / overlay.clientHeight};
+		};
+		overlay.onpointerleave = e => { if (e.pointerType === 'mouse') probe = null; };
 		create2dPaths();
 		if (stage.value === "input") printLedsToCanvas();
 		resetImage();
@@ -385,6 +473,7 @@ $(document).ready(function() {
 			if (e.type !== 'load' || !modalOpened || !window.imageStreamActive) return;
 			lastFeedFrame = Date.now();
 			imageCanvasNodeCtx.drawImage(image, 0, 0, canvas_width, canvas_height);
+			videoReady = true;
 		};
 		image.src = url;
 	});
@@ -397,7 +486,9 @@ $(document).ready(function() {
 		else
 		{
 			const result = event.response.result;
-			if (!!result.rgbw !== (stage.value !== 'input') || !window.ledStreamActive) return;
+			if (!window.ledStreamActive || !!result.rgbw !== outputStage() ||
+				!!result.sampling !== (stage.value === 'sampling')) return;
+			if (result.sampling) return drawSampling(result.sampling, result.leds);
 			if (result.rgbw && (!result.leds || result.white?.length !== leds.length)) {
 				ledsCanvasNodeCtx.clear();
 				ledsCanvasNodeCtx.fillStyle = '#333';
