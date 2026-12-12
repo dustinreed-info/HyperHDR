@@ -5,6 +5,7 @@ import argparse
 from contextlib import closing
 from getpass import getpass
 import hashlib
+from ipaddress import IPv4Address
 import json
 import time
 
@@ -112,6 +113,52 @@ def compare(send, args):
                 peaksWithinOne=near, drive=stats)
 
 
+def pacing(send, args):
+    """Compare submission and receiver interval counters without starting a preview."""
+    from http.client import HTTPConnection
+
+    def snapshot(tan):
+        start = time.monotonic()
+        out = send(tan, 'current-state', 'ambilight', instance=args.instance, poll='off')['output']
+        end = time.monotonic()
+        with closing(HTTPConnection(str(args.pacing), timeout=4)) as http:
+            http.request('GET', '/json/ddp?bins=1')
+            response = http.getresponse()
+            if response.status != 200:
+                raise RuntimeError('DDP timing unavailable')
+            stats = json.loads(response.read(65536))['ddp']
+        return (start+end)/2, out, (end+time.monotonic())/2, stats
+
+    t0, first, u0, before = snapshot(3)
+    time.sleep(args.seconds)
+    t1, last, u1, after = snapshot(4)
+
+    def delta(a, b):
+        if b < a:
+            raise RuntimeError('Counters restarted or wrapped, repeat the test')
+        return b-a
+
+    def summary(n, tight, late, gap, seconds):
+        if not n:
+            raise RuntimeError('No frames in measurement window')
+        return dict(hz=round(n/seconds, 2), intervals=n, within2ms=tight, over16ms=late, over50ms=gap)
+
+    bounds = after['bounds']
+    if before['bounds'] != bounds or before['format'] != after['format']:
+        raise RuntimeError('Receiver configuration changed')
+    report = dict(ipv4Tos=last.get('ipv4Tos'), format=after['format'],
+                  submitted=summary(*(delta(first[k],last[k]) for k in ('sent','tight','over16','gaps')), t1-t0),
+                  drops=delta(before['drop'],after['drop']),
+                  lockMisses=delta(before['lockMiss'],after['lockMiss']))
+    for key in ('callback', 'locked', 'present'):
+        bins = [delta(a,b) for a,b in zip(before[key]['bins'],after[key]['bins'],strict=True)]
+        if len(bins) != len(bounds)+1:
+            raise RuntimeError('Invalid receiver histogram')
+        report[key] = summary(sum(bins), sum(bins[:bounds.index(2)+1]),
+                              sum(bins[bounds.index(16)+1:]), sum(bins[bounds.index(50)+1:]), u1-u0)
+    return report
+
+
 def run(args):
     import websocket
     password = getpass('HyperHDR administrator password: ')
@@ -130,6 +177,8 @@ def run(args):
 
         send(1, 'authorize', 'login', password=password)
         send(2, 'instance', 'switchTo', instance=args.instance)
+        if args.pacing:
+            return pacing(send, args)
         if args.ice:
             return compare(send, args)
         options = {} if args.legacy else dict(fps=args.fps, generation=1, overlay=args.overlay)
@@ -147,7 +196,10 @@ if __name__ == '__main__':
     parser.add_argument('--ice', action='store_true', help='Sample R10 paired output instead of video')
     parser.add_argument('--min-peak', type=int, default=60, help='Minimum Standard drive on any channel, 0 to 255')
     parser.add_argument('--legacy', action='store_true', help='JPEG-only protocol for comparison with R8')
+    parser.add_argument('--pacing', type=IPv4Address, metavar='WLED_IP', help='Measure R11 output and WLED histograms on a trusted LAN')
     args = parser.parse_args()
+    if args.pacing and (args.legacy or args.ice):
+        parser.error('Choose one of --pacing, --ice or --legacy')
     if not 0 <= args.min_peak <= 255 or (args.legacy and args.ice):
         parser.error('ICE requires R10 and a peak between 0 and 255')
     if not 2 <= args.seconds <= 600:

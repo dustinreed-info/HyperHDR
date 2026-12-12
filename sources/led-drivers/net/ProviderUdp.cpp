@@ -124,7 +124,11 @@ int ProviderUdp::open()
 	{
 		if (_udpSocket->state() != QAbstractSocket::BoundState)
 		{
-			QHostAddress localAddress = QHostAddress::Any;
+			// A dual-stack socket can set IPv6 TCLASS while IPv4 TOS stays
+			// zero on webOS. Use the destination family for IPv4 WLED DDP.
+			const bool ipv4Ddp = _address.protocol() == QAbstractSocket::IPv4Protocol &&
+				_devConfig["type"].toString() == "wled" && _devConfig["useDdp"].toBool();
+			QHostAddress localAddress = ipv4Ddp ? QHostAddress::AnyIPv4 : QHostAddress::Any;
 			quint16      localPort = 0;
 			if (!_udpSocket->bind(localAddress, localPort))
 			{
@@ -132,8 +136,10 @@ int ProviderUdp::open()
 				Warning(_log, "{:s}", (warntext));
 			}
 		}
-		// Mark outgoing realtime LED datagrams with DSCP CS5 / WMM Video priority (best-effort) to reduce Wi-Fi queuing jitter.
+		// Request CS5. Socket readback cannot establish treatment on the network.
 		_udpSocket->setSocketOption(QAbstractSocket::TypeOfServiceOption, 0xA0);
+		const auto tos = _udpSocket->socketOption(QAbstractSocket::TypeOfServiceOption);
+		_ipv4Tos = _udpSocket->localAddress().protocol() == QAbstractSocket::IPv4Protocol && tos.isValid() ? tos.toInt() : -1;
 		// Everything is OK, device is ready
 		_isDeviceReady = true;
 		retval = 0;
@@ -147,6 +153,7 @@ int ProviderUdp::open()
 
 int ProviderUdp::close()
 {
+	_ipv4Tos = -1;
 	int retval = 0;
 	_isDeviceReady = false;
 

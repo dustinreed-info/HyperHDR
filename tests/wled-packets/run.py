@@ -103,6 +103,10 @@ static void require(bool okay) { ++checks; if (!okay) std::abort(); }
 int main() {
     static_assert(sizeof(ColorRgb) == 3);
     FrameIntervals intervals;
+    for (uint32_t tick : {0xfffffffeu, 0u, 3u, 19u, 36u, 37u, 88u}) intervals.record(tick);
+    require(intervals.tight() == 2 && intervals.over16() == 2 && intervals.gaps() == 1);
+    intervals.reset();
+    require(intervals.tight() == 0 && intervals.over16() == 0);
     intervals.record(UINT32_MAX - 20);
     intervals.record(29);
     require(intervals.gaps() == 0);

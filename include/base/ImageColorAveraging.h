@@ -20,6 +20,7 @@ namespace hyperhdr
 	class ImageColorAveraging
 	{
 	public:
+		static constexpr int EdgeFocus = 2;
 		ImageColorAveraging(
 			const LoggerName& _log,
 			const int mappingType,

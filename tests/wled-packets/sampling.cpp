@@ -43,9 +43,12 @@ static void checkLayoutCorrection()
 	assert(checker.validate(fixed).first);
 }
 
-int main()
+void checkEdgeFocus(int argc, char** argv);
+
+int main(int argc, char** argv)
 {
 	checkLayoutCorrection();
+	checkEdgeFocus(argc, argv);
 	const std::vector<LedString::Led> layout{
 		{0, .5, 0, .5, false, 7}, {.5, 1, .5, 1, false, 7},
 		{0, 1, 0, 1, true, 0}, {0, 0, 0, .5, false, 0}};

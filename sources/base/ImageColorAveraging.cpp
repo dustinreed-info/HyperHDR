@@ -40,6 +40,88 @@
 using namespace hyperhdr;
 using namespace linalg::aliases;
 
+namespace {
+	// Work in the original layout for edge identification. Pillarboxing and
+	// letterboxing change pixel dimensions but must never flip an LED's edge.
+	enum class Side { Interior, Top, Bottom, Left, Right };
+	struct Band {
+		Side side = Side::Interior;
+		float center = 0, start = 0, end = 0;
+		float before = 0, after = 0;
+		bool lowerCorner = false, upperCorner = false;
+		bool horizontal() const { return side == Side::Top || side == Side::Bottom; }
+	};
+
+	std::vector<Band> edgeBands(const std::vector<LedString::Led>& leds, unsigned width, unsigned height)
+	{
+		std::vector<Band> bands(leds.size());
+		std::vector<size_t> order;
+		order.reserve(leds.size());
+		for (size_t i = 0; i < leds.size(); ++i)
+		{
+			const auto& led = leds[i];
+			const double w = led.maxX_frac - led.minX_frac, h = led.maxY_frac - led.minY_frac;
+			if (led.disabled || led.group > 0 || w < 1e-6 || h < 1e-6) continue;
+			const bool top = led.minY_frac <= .06, bottom = led.maxY_frac >= .94;
+			const bool left = led.minX_frac <= .06, right = led.maxX_frac >= .94;
+			auto& b = bands[i];
+			if (top != bottom && (left == right || h * height >= w * width))
+				b.side = top ? Side::Top : Side::Bottom;
+			else if (left != right)
+				b.side = left ? Side::Left : Side::Right;
+			else continue;
+			b.start = float(b.horizontal() ? led.minX_frac : led.minY_frac);
+			b.end = float(b.horizontal() ? led.maxX_frac : led.maxY_frac);
+			b.center = (b.start + b.end) * .5f;
+			order.push_back(i);
+		}
+
+		// Derive spacing from the geometry, independent of LED wiring order.
+		std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+			return bands[a].side == bands[b].side ? bands[a].center < bands[b].center : bands[a].side < bands[b].side;
+		});
+		for (size_t n = 1; n < order.size(); ++n)
+		{
+			auto& a = bands[order[n-1]];
+			auto& b = bands[order[n]];
+			const float pitch = b.center - a.center;
+			if (a.side == b.side && pitch > 1e-5f && a.end > b.start)
+				a.after = b.before = pitch;
+		}
+		std::array<bool, 5> present{};
+		for (const auto& b : bands) present[size_t(b.side)] = true;
+		for (auto& b : bands)
+		{
+			b.lowerCorner = present[size_t(b.horizontal() ? Side::Left : Side::Top)];
+			b.upperCorner = present[size_t(b.horizontal() ? Side::Right : Side::Bottom)];
+		}
+		return bands;
+	}
+
+	float transition(float t)
+	{
+		t = std::clamp(t, 0.f, 1.f);
+		return t * t * (3.f - 2.f * t);
+	}
+
+	// Taper along the edge over one local LED spacing. Fade samples near
+	// a corner across the diagonal shared with the perpendicular strip.
+	float focusWeight(const Band& band, float along, float depth, float extent, float fraction, float gradient)
+	{
+		const float delta = along - band.center;
+		const float pitch = delta < 0 ? band.before : band.after;
+		float lateral = 1.f;
+		const float radius = (band.end - band.start) * .5f;
+		const float halfBlend = std::min(pitch * .5f, radius - pitch * .5f);
+		if (halfBlend > 0)
+			lateral = transition(.5f + (pitch * .5f - std::abs(delta)) / (2.f * halfBlend));
+		const float clearance = std::min(along, 1.f - along) * extent;
+		const float corner = !(along < .5f ? band.lowerCorner : band.upperCorner) ? 1.f : transition(.5f + (clearance - depth) / std::max(4.f, .65f * (clearance + depth)));
+		return lateral * corner * (1.f - gradient + gradient * std::exp(-2.3f * gradient * fraction * fraction));
+	}
+}
+
+
 ImageColorAveraging::ImageColorAveraging(
 				const LoggerName& _log,
 				const int mappingType,
@@ -96,6 +178,7 @@ ImageColorAveraging::ImageColorAveraging(
 
 	_mappingType = mappingType;
 
+	const auto bands = mappingType == EdgeFocus ? edgeBands(leds, width, height) : std::vector<Band>{};
 	_colorsMap.reserve(leds.size());
 	_regions.reserve(leds.size());
 	_weightsMap.reserve(leds.size());
@@ -105,7 +188,8 @@ ImageColorAveraging::ImageColorAveraging(
 	{
 		const double centerX = (led.minX_frac + led.maxX_frac) / 2;
 		// Grouped LEDs average the pixels of the whole group, so one LED's position does not describe them.
-		const bool bottom = led.minY_frac >= 0.8 && led.group <= 0;
+		const bool bottom = bands.empty() ? led.minY_frac >= 0.8 && led.group <= 0 :
+			bands[_bottomEdge.size()].side == Side::Bottom;
 		_bottomEdge.push_back(bottom);
 		_bottomCenter.push_back(bottom && centerX >= 0.15 && centerX <= 0.85);
 	}
@@ -164,8 +248,10 @@ ImageColorAveraging::ImageColorAveraging(
 			sparseIndexes = true;
 		}
 
-		const int32_t increment = (sparseIndexes) ? 2 : 1;
-		const bool useWeights = (_edgeGradient > 0.001f);
+		const Band band = bands.empty() ? Band{} : bands[ledIndex];
+		const bool focus = band.side != Side::Interior && realXLedCount >= 4 && realYLedCount >= 4;
+		const int32_t increment = sparseIndexes && !focus ? 2 : 1;
+		const bool useWeights = focus || (_edgeGradient > 0.001f);
 		const bool trimCone = (_edgeGradient >= 0.5f && totalSize >= 16);
 		// Allow up to 6% edge gap so bezel-weighted cones still activate when overscan margins are configured.
 		const bool nearTop = (led.minY_frac <= 0.06);
@@ -201,7 +287,28 @@ ImageColorAveraging::ImageColorAveraging(
 				const float v = std::clamp(static_cast<float>(y - minY_idx) / spanY, 0.0f, 1.0f);
 				for (int32_t x = minX_idx; x < maxXLedCount; x += increment)
 				{
-					if (useWeights)
+					if (focus)
+					{
+						const bool horizontal = band.horizontal();
+						const int depth = band.side == Side::Top ? y - minY_idx :
+							band.side == Side::Bottom ? maxYLedCount - 1 - y :
+							band.side == Side::Left ? x - minX_idx : maxXLedCount - 1 - x;
+						// Keep both bezel rows at full resolution. Inside, a fixed
+						// permutation samples every row and column of each 4x4 tile.
+						const int axis = horizontal ? x - xOffset : y - yOffset;
+						constexpr int phase[] = {1, 3, 0, 2};
+						if (sparseIndexes && depth >= 2 && (axis & 3) != phase[depth & 3]) continue;
+						const float extent = float(horizontal ? actualWidth : actualHeight);
+						const float along = (axis + .5f) / extent;
+						const float fraction = depth / (horizontal ? spanY : spanX);
+						const float gain = focusWeight(band, along, depth + .5f, extent, fraction, _edgeGradient);
+						const float scale = sparseIndexes && depth < 2 ? 4.f : 16.f;
+						const int w = int(std::lround(scale * gain));
+						if (w == 0) continue;
+						ledWeights.push_back(uint8_t(w));
+						weightSum += w;
+					}
+					else if (useWeights)
 					{
 						const float u = std::clamp(static_cast<float>(x - minX_idx) / spanX, 0.0f, 1.0f);
 						float rd = 0.0f;
@@ -250,6 +357,16 @@ ImageColorAveraging::ImageColorAveraging(
 					region.bottom = y;
 				}
 			}
+		}
+		// Tiny projected zones can fall between quantized weights.
+		if (focus && ledColor.empty() && !led.disabled)
+		{
+			const int x = (minX_idx + maxXLedCount - 1) / 2, y = (minY_idx + maxYLedCount - 1) / 2;
+			push_back_index(ledColor, y * width + x);
+			ledWeights.push_back(1);
+			weightSum = 1;
+			region.left = region.right = x;
+			region.top = region.bottom = y;
 		}
 		totalCount += ledColor.size();
 		region.count = int(ledColor.size());
@@ -307,16 +424,41 @@ QJsonObject ImageColorAveraging::samplingMap() const
 	}
 	else
 	{
-		for (const auto& box : _regions)
+		for (size_t i = 0; i < _regions.size(); ++i)
 		{
-			if (box.count == 0) boxes.append(QJsonValue::Null);
-			else boxes.append(QJsonArray{box.left, box.top, box.right - box.left + 1,
-				box.bottom - box.top + 1, box.count, box.group});
+			const auto& box = _regions[i];
+			if (box.count == 0)
+			{
+				boxes.append(QJsonValue::Null);
+				continue;
+			}
+			const int w = box.right - box.left + 1, h = box.bottom - box.top + 1;
+			QJsonArray entry{box.left, box.top, w, h, box.count, box.group};
+			if (_mappingType == EdgeFocus && box.group <= 0 && !_weightsMap[i].empty())
+			{
+				// Cache a compact spatial weight map, before any content-dependent
+				// chroma and subtitle adjustments. Omit merged groups.
+				std::array<uint32_t,16> cells{};
+				for (size_t k = 0; k < _colorsMap[i].size(); ++k)
+				{
+					const int index = int(_colorsMap[i][k] / 3);
+					const int x = index % int(_width) - box.left, y = index / int(_width) - box.top;
+					cells[(4*y/h)*4 + 4*x/w] += _weightsMap[i][k];
+				}
+				const auto peak = *std::max_element(cells.begin(), cells.end());
+				QString grid;
+				grid.reserve(16);
+				for (const auto cell : cells)
+					grid += QLatin1Char("0123456789abcdef"[(cell * 15ULL + peak/2) / peak]);
+				entry.append(grid);
+			}
+			boxes.append(entry);
 		}
 	}
 	_samplingMap = {{"width", int(_width)}, {"height", int(_height)}, {"boxes", boxes},
 		{"unicolor", _mappingType == 1}, {"applied", _mappingType == 1 ? QJsonArray{0, 0, 0, 0} :
 			QJsonArray{int(_topBorder), int(_bottomBorder), int(_leftBorder), int(_rightBorder)}}};
+	if (_mappingType == EdgeFocus) _samplingMap["edgeFocus"] = true;
 	return _samplingMap;
 }
 

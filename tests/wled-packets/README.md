@@ -148,3 +148,34 @@ python3 tests/wled-packets/preview_bench.py ws://HOST:8090/ --instance 1 --secon
 ```
 
 The probe samples distinct paired snapshots at about 10 Hz. It counts samples with at least one Standard channel at or above the chosen drive, and reports the number with zero W, peak and summed W in 8-bit equivalents. Compare sums within a run or normalize by sample and LED counts. Peaks use the first maximum across all channels, with wraparound at the strip ends. A tie, a changed white allocation or a flat field can shift this index. Restrict this metric to moving highlights. Use the panel's full-tick variation counters for flicker investigation.
+
+## R11 LED area assignment
+
+Use **Live Preview → Sampling map** with the LED overlay enabled. The live selector changes the running instance, including the lights. Selecting the previous mode restores it. Closing the preview stops streaming and leaves the live selection active. Restarting HyperHDR reloads the saved assignment. To keep a choice, save **LED area assignment** in the color configuration. The original rectangular layout, wiring order and ICE profiles remain separate.
+
+**Edge focus** keeps configured sampling bounds and calculates neighboring centers along each edge. In overlapping areas the weight tapers toward the next LED. Near a corner shared by two edges, the mapper fades across the diagonal. It identifies the edge before scaling to the detected picture. Cropping therefore moves the sample positions with the picture without reclassifying a side as a top edge. With sparse sampling, the outer two lines of each focused box retain every pixel. Their weights account for the greater sampling density. Inside, a fixed permutation covers every row and column of a four-pixel tile. The index and weight tables are built on geometry changes.
+
+The shaded 4×4 map shows summed spatial weights relative to the strongest cell in each selected zone. Chroma weighting and subtitle treatment depend on image content and are excluded. Hover selection uses the cell under the pointer. The grid is a coarse guide to overlapping areas. It cannot show optical diffusion or the final wall color. Grouped and interior boxes retain Advanced averaging. Narrow areas under four pixels in either dimension fall back to the existing sampling grid. For non-perimeter layouts, unusual corner geometry or very sparse strips, compare with Advanced before saving. A focused highlight can look brighter and thin, moving textures can become more visible.
+
+### Reproduce the picture checks
+
+Use the two original 4K60 Afterglow files. The frame export needs about 515 MiB of scratch space. Run with Qt Core, a C++20 compiler, PyAV, NumPy and OpenCV.
+
+```sh
+python3 tests/wled-packets/ice_afterglow.py DIRECTORY /tmp/edge --frames
+bash tests/wled-packets/sampling.sh --csv /tmp/sweep.csv /tmp/edge/SDR.rgb /tmp/edge/HDR10.rgb
+bash tests/wled-packets/sampling.sh --sanitize /tmp/edge/SDR.rgb /tmp/edge/HDR10.rgb
+node tests/wled-packets/preview.cjs
+```
+
+The fixture uses 53 top, 32 right, 49 bottom and 31 left zones. The synthetic spot is 7×9 pixels on black. Target share divides the intended zone's linear red by the total across the layout for 47 centered patches. The motion test shifts the spot one pixel per frame through 512 positions and compares its known center with the red-weighted centroid. CSV mode 0 is Advanced and 1 is Edge focus. Only positive responses are written. The video rows summarize per-LED channel maxima and the brightest channel per frame. Each trace covers 390 frames before the panel LUT, ICE and smoothing. Compare timing without sanitizers. Check subtitle rejection, corner continuity, full-field color and the near-black ramp separately on the wall.
+
+### DDP timing
+
+On a trusted LAN, install websocket-client and run the following with the WLED controller's IPv4 address. The script prompts locally for HyperHDR access, then reads two receiver histogram snapshots over HTTP. Use one instance and the matching controller with an uninterrupted RGBW64 stream. This probe leaves video streaming off.
+
+```sh
+python3 tests/wled-packets/preview_bench.py ws://HOST:8090/ --instance 1 --pacing WLED_IP --seconds 60
+```
+
+Compare the counts within 2 ms, above 16 ms and above 50 ms at each stage. The first stage records successfully submitted frames. Receiver callback counts datagrams. Compare these directly only for one datagram per frame, up to 180 RGBW64 LEDs. Host and device windows have separate endpoints. A histogram cannot pair a particular submission with an arrival. Receiver timing statistics can lag by a cache interval. The fresh presentation count excludes dither repeats and packets replaced before show. The Overview and its export also show the sender's short and long intervals per second. IPv4 TOS 160 corresponds to the requested CS5 marking. This is socket readback. Confirming network treatment requires additional evidence.

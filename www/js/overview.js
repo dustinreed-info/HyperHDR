@@ -677,7 +677,10 @@ $(document).ready(function ()
 		else show('input', i.age > 3000 ? 'Stale input' : rate('input', 'received') + ' in · ' + rate('input', 'processed') + ' processed FPS',
 			'Last frame ' + number(i.age) + ' ms ago', b?.enabled ? 'Detected ' + borders(b.detected) : 'Crop disabled',
 			b?.enabled ? 'Applied ' + borders(b.applied) + (b.pending ? ' · ' + b.pending + ' pending' : '') : '');
-		if (o) show('output', rate('output', 'sent') + ' frames/s', number(o.errors) + ' local send errors',
+		if (o) show('output', rate('output', 'sent') + ' frames/s', number(o.errors) + ' local send errors' +
+			(Number.isFinite(o.ipv4Tos) ? ' · IPv4 DSCP ' + (o.ipv4Tos >> 2) : ''),
+			Number.isFinite(o.tight) && Number.isFinite(o.over16) ?
+				'TX gaps ≤2 ms · ' + rate('output','tight') + '/s · >16 ms · ' + rate('output','over16') + '/s' : '',
 			w?.active && w.sampleAge <= 3000 ? (w.format || 'Format unavailable') + (w.fallback ? ' · 8-bit fallback' : '') : '');
 		else show('output', data.configured ? 'DDP disabled' : 'No WLED target');
 		if (!data.configured || !w || w.sampleAge > 3000) show('controller', !data.configured ? 'Unconfigured' : w ? 'Stale controller sample' : 'Waiting for WLED',
@@ -690,6 +693,7 @@ $(document).ready(function ()
 			number(w.longestGap ?? w.maxgap) + ' ms largest gap');
 		const measured = (group, key) => numeric(Number(rate(group, key)));
 		observe(data, last, {processed:measured('input','processed'), sent:measured('output','sent'),
+			ipv4Tos:numeric(o?.ipv4Tos), txWithin2:measured('output','tight'), txOver16:measured('output','over16'),
 			push:measured('controller','push'), presented:measured('controller','present'),
 			refresh:w?.sampleAge <= 3000 ? numeric(w.fps) : null}, now);
 		previous = {data, time: now};

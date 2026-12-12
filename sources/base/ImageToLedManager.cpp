@@ -66,6 +66,7 @@ void ImageToLedManager::registerProcessingUnit(
 // global transform method
 int ImageToLedManager::mappingTypeToInt(const QString& mappingType)
 {
+	if (mappingType == "edge_focus") return ImageColorAveraging::EdgeFocus;
 	if (mappingType == "unicolor_mean")
 		return 1;
 
@@ -75,6 +76,7 @@ int ImageToLedManager::mappingTypeToInt(const QString& mappingType)
 QString ImageToLedManager::mappingTypeToStr(int mappingType)
 {
 
+	if (mappingType == ImageColorAveraging::EdgeFocus) return "edge_focus";
 	if (mappingType == 1)
 		return "unicolor_mean";
 

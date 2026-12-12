@@ -4,6 +4,7 @@
 	#include <QHostAddress>
 #endif
 
+#include <atomic>
 #include <led-drivers/LedDevice.h>
 #include <utils/Logger.h>
 
@@ -26,6 +27,7 @@ protected:
 	int writeBytes(const QByteArray& bytes);
 	void setPort(int port);
 
+	std::atomic<int> _ipv4Tos{-1};
 	QUdpSocket* _udpSocket;
 	QHostAddress _address;
 	quint16       _port;

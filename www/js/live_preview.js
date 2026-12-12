@@ -19,6 +19,13 @@ $(document).ready(function() {
 	var feedTimer;
 	const stage = document.getElementById('leds_stage');
 
+	const area = document.getElementById('leds_mapping');
+	area.addEventListener('change', () => {
+		if (modalOpened && window.ledStreamActive && stage.value === 'sampling' &&
+			['advanced', 'edge_focus', 'unicolor_mean'].includes(area.value))
+			requestMappingType(area.value);
+	});
+
 	let probe, videoReady = false;
 	const brighter = document.getElementById('leds_brighter');
 
@@ -64,11 +71,13 @@ $(document).ready(function() {
 	function startColors() {
 		ledsCanvasNodeCtx.clear();
 		probe = null;
+		area.hidden = true;
 		ledsCanvasNodeCtx.canvas.style.cursor = stage.value === 'sampling' ? 'crosshair' : '';
 		requestLedColorsStart(outputStage(), stage.value === 'sampling');
 	}
 
 	stage.addEventListener('change', function() {
+		area.hidden = true;
 		updatePreviewLight();
 		if (modalOpened && window.ledStreamActive) startColors();
 	});
@@ -181,7 +190,7 @@ $(document).ready(function() {
 			uiLibrary: 'bootstrap5',
 			resizable: true,
 			modal: false,
-			minWidth: 330,
+			minWidth: Math.min(330, window.innerWidth - 20),
 			width: ledsim_width,
 			minHeight: 320,
 			height: ledsim_height,
@@ -324,6 +333,9 @@ $(document).ready(function() {
 		}
 		const sx = canvas_width / map.width, sy = canvas_height / map.height;
 		const [top, bottom, left, right] = map.applied;
+		if (area.hidden) area.hidden = false;
+		const current = map.unicolor ? 'unicolor_mean' : map.edgeFocus ? 'edge_focus' : 'advanced';
+		if (area.value !== current && document.activeElement !== area) area.value = current;
 		const x = probe?.x * map.width, y = probe?.y * map.height;
 		let selected = -1, best = Infinity;
 		ctx.strokeStyle = 'rgba(255,255,255,.5)';
@@ -332,7 +344,13 @@ $(document).ready(function() {
 			const [bx, by, w, h] = box;
 			ctx.strokeRect(bx * sx, by * sy, w * sx, h * sy);
 			if (x >= bx && x < bx + w && y >= by && y < by + h) {
-				const distance = (x - bx - w / 2) ** 2 + (y - by - h / 2) ** 2;
+				let distance = (x - bx - w / 2) ** 2 + (y - by - h / 2) ** 2;
+				if (box[6]?.length === 16) {
+					const cell = Math.floor((y - by) * 4 / h) * 4 + Math.floor((x - bx) * 4 / w);
+					const weight = parseInt(box[6][cell], 16);
+					if (!weight) return;
+					distance = distance / (w*w + h*h) - weight;
+				}
 				if (distance < best) { best = distance; selected = i; }
 			}
 			if (toggleLedsNum && !map.unicolor) {
@@ -351,12 +369,19 @@ $(document).ready(function() {
 			map.boxes.forEach((box, i) => {
 				if (!box || (i !== selected && !(group > 0 && box[5] === group))) return;
 				const [bx, by, w, h] = box;
-				ctx.fillRect(bx * sx, by * sy, w * sx, h * sy);
+				if (box[6]?.length === 16) {
+					for (let k = 0; k < 16; ++k) {
+						const strength = parseInt(box[6][k], 16);
+						if (!strength) continue;
+						ctx.fillStyle = 'rgba(255,212,82,' + strength / 20 + ')';
+						ctx.fillRect((bx + (k % 4)*w/4)*sx, (by + Math.floor(k/4)*h/4)*sy, w*sx/4, h*sy/4);
+					}
+				} else ctx.fillRect(bx * sx, by * sy, w * sx, h * sy);
 				ctx.strokeRect(bx * sx, by * sy, w * sx, h * sy);
 			});
 		}
 		const base = probe?.y < .5 ? canvas_height - 72 : 6;
-		label(map.unicolor ? 'Whole frame' : 'Crop (px)  T ' + top + '  B ' + bottom + '  L ' + left + '  R ' + right, base);
+		label(map.unicolor ? 'Whole frame' : (map.edgeFocus ? 'Edge focus · ' : '') + 'Crop (px)  T ' + top + '  B ' + bottom + '  L ' + left + '  R ' + right, base);
 		if (probe && videoReady) {
 			// Read the displayed JPEG, never the overlay. Mapped LED values arrive independently.
 			const rgb = imageCanvasNodeCtx.getImageData(Math.floor(x * sx), Math.floor(y * sy), 1, 1).data;
@@ -424,6 +449,7 @@ $(document).ready(function() {
 		setClassByBool('#leds_toggle', window.ledStreamActive, "btn-danger", "btn-success");
 		if ( window.ledStreamActive )
 		{
+			area.hidden = true;
 			requestLedColorsStop();
 		}
 		else
@@ -462,11 +488,13 @@ $(document).ready(function() {
 		
 		if (window.innerWidth < 740)
 		{
-			$("#live_preview_dialog").width(330);
-			$("#live_preview_dialog").height(320);
-			
-			$("#live_preview_dialog").css('top', '10px');
-			$("#live_preview_dialog").css('left', '20px');			
+			// Leave room for the wrapped controls and a full 16:9 capture.
+			const width = Math.min(540, window.innerWidth - 20);
+			const height = Math.min(Math.round(width * 9 / 16) + 268, window.innerHeight - 20);
+			$("#live_preview_dialog").css({
+				top: 10, left: Math.floor((window.innerWidth - width) / 2),
+				width, height: Math.max(320, height)
+			});
 		}
 		else
 		{
@@ -492,13 +520,27 @@ $(document).ready(function() {
 		viewportHeight = Math.max(1, Math.floor(frame.outerHeight() - frame.find('[data-role=footer]').outerHeight() -
 			frame.find('[data-role=header]').outerHeight() - 20));
 		viewportWidth = Math.max(1, Math.floor(frame.outerWidth() - 20));
-		$('#leds_canvas').css({width: viewportWidth, height: viewportHeight, background: 'black'})
-			.html('<canvas id="image_preview_canv" style="position:absolute;z-index:99998"></canvas>' +
+		const container = $('#leds_canvas').css({width: viewportWidth, height: viewportHeight, background: 'black'});
+		if (!imageCanvasNodeCtx?.canvas.isConnected) {
+			container.html('<canvas id="image_preview_canv" style="position:absolute;z-index:99998"></canvas>' +
 				'<canvas id="leds_preview_canv" style="position:absolute;z-index:99999"></canvas>');
-		imageCanvasNodeCtx = document.getElementById("image_preview_canv").getContext("2d");
-		ledsCanvasNodeCtx = document.getElementById("leds_preview_canv").getContext("2d");
-		videoReady = false;
-		fitFrame(viewportWidth, viewportHeight);
+			imageCanvasNodeCtx = document.getElementById("image_preview_canv").getContext("2d");
+			ledsCanvasNodeCtx = document.getElementById("leds_preview_canv").getContext("2d");
+			videoReady = false;
+		}
+		// The controls can wrap while the video is stationary. Preserve the
+		// last image through a resize, even if the next sample reuses it.
+		if (videoReady && window.imageStreamActive) {
+			const copy = document.createElement('canvas');
+			copy.width = canvas_width;
+			copy.height = canvas_height;
+			copy.getContext('2d').drawImage(imageCanvasNodeCtx.canvas, 0, 0);
+			fitFrame(imageWidth, imageHeight);
+			imageCanvasNodeCtx.drawImage(copy, 0, 0, canvas_width, canvas_height);
+		} else {
+			videoReady = false;
+			fitFrame(viewportWidth, viewportHeight);
+		}
 		updatePreviewLight();
 		const overlay = ledsCanvasNodeCtx.canvas;
 		overlay.style.cursor = stage.value === 'sampling' ? 'crosshair' : '';
@@ -508,7 +550,7 @@ $(document).ready(function() {
 		};
 		overlay.onpointerleave = e => { if (e.pointerType === 'mouse') probe = null; };
 		if (stage.value === "input") printLedsToCanvas();
-		resetImage();
+		if (!videoReady) resetImage();
 	};
 
 
@@ -656,7 +698,13 @@ $(document).ready(function() {
 	}
 
 	async function decodeNewest() {
-		if (!newest || decoding || ready) return;
+		if (!newest || decoding) return;
+		// Repeated samples can update an already decoded frame before paint.
+		if (ready && ready.blob === newest.blob) {
+			ready.meta = newest.meta;
+			newest = null;
+			return;
+		}
 		const frame = newest;
 		newest = null;
 		const token = epoch;
@@ -668,13 +716,16 @@ $(document).ready(function() {
 				frame.bitmap?.close?.();
 				return;
 			}
+			// Decode while a paint is pending. A later completed image replaces
+			// its predecessor together with its own synchronized metadata.
+			ready?.bitmap?.close?.();
 			ready = frame;
-			animation = requestAnimationFrame(paintPreview);
+			if (!animation) animation = requestAnimationFrame(paintPreview);
 		} catch (_) {
 			// Skip malformed frames. The next valid JPEG can resume immediately.
 		} finally {
 			decoding = false;
-			if (!ready) decodeNewest();
+			decodeNewest();
 		}
 	}
 
@@ -683,7 +734,11 @@ $(document).ready(function() {
 	$(window.hyperhdr).on('cmd-ledcolors-preview-update', event => {
 		const meta = event.response.result;
 		header = meta.repeat ? null : meta;
-		if (!valid(meta) || !meta.repeat || !lastBlob) return;
+		if (!valid(meta)) return;
+		// A burst may replace the first image before its animation callback.
+		// Start server deltas at receipt while counting browser draws at paint.
+		if (!stats) stats = {base:meta, start:performance.now(), drawn:0, painted:0};
+		if (!meta.repeat || !lastBlob) return;
 		newest = {blob:lastBlob, meta};
 		decodeNewest();
 	});

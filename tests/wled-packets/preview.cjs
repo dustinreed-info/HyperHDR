@@ -72,9 +72,13 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await page.evaluate(async () => {
       window.labels = [];
       const canvas = document.getElementById('leds_preview_canv');
-      const ctx = canvas.getContext('2d');
-      const text = ctx.fillText.bind(ctx);
-      ctx.fillText = (...args) => { labels.push(args[0]); text(...args); };
+      // The footer can wrap when switching to Sampling. Observe the new
+      // canvas too if ResizeObserver replaces the original element.
+      const text = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(...args) {
+        if (this.canvas.id==='leds_preview_canv') labels.push(args[0]);
+        text.apply(this,args);
+      };
       const tile = document.createElement('canvas');
       const paint = tile.getContext('2d');
       paint.fillStyle = '#fa6500';
@@ -92,11 +96,20 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     assert.ok(labels.includes('LED 0  RGB 249 101 0  · 4200 samples'));
     await feed({sampling:{...sampling,boxes:[null]},leds:[0,0,0]});
     assert.equal(await page.evaluate(()=>labels.filter(x=>x.startsWith('LED ')).length),1);
+    const mapping = page.locator('#leds_mapping');
+    assert.equal(await mapping.inputValue(), 'advanced');
+    await page.evaluate(()=>{window.requestMappingType = mode => {window.requestedArea = mode;};});
+    await mapping.selectOption('edge_focus');
+    assert.equal(await page.evaluate(()=>window.requestedArea),'edge_focus');
+    await feed({sampling:{...sampling,edgeFocus:true,boxes:[[10,5,70,60,400,0,'ffffcccc88884444']]},leds:[249,101,0]});
+    assert.ok(await page.evaluate(()=>labels.some(label=>label.includes('Edge focus'))));
     await feed({sampling:{},leds:[]});
     await feed(ice);
     assert.equal(await page.evaluate(()=>labels.at(-1)), 'Waiting for video samples');
     await page.selectOption('#leds_stage','input');
     assert.equal(await page.evaluate(()=>wantSampling),false);
+    assert.equal(await mapping.isVisible(),false);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     // Capture the actual composited pixel. Reading the canvas alone would miss
     // both a broken filter and accidentally applying the lift to ICE output.
     const shownPixel = async () => {

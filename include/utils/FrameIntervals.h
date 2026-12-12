@@ -19,6 +19,8 @@ public:
 	{
 		_started = false;
 		_gaps = 0;
+		_tight = 0;
+		_over16 = 0;
 		_lastGap = 0;
 		_longestGap = 0;
 		for (auto& peak : _peaks) peak = 0;
@@ -32,6 +34,9 @@ public:
 			_started = true;
 			return;
 		}
+		// Match WLED's inclusive 2 ms and 16 ms histogram boundaries.
+		if (gap <= 2) ++_tight;
+		if (gap > 16) ++_over16;
 		if (gap <= 50) return;
 		_lastGap = gap;
 		if (gap > _longestGap) _longestGap = gap;
@@ -59,6 +64,8 @@ public:
 	}
 
 	uint32_t age() const { const auto last = _last.load(); return now() - last; }
+	uint32_t tight() const { return _tight; }
+	uint32_t over16() const { return _over16; }
 	uint32_t gaps() const { return _gaps; }
 	uint32_t lastGap() const { return _lastGap; }
 	uint32_t longestGap() const { return _longestGap; }
@@ -66,5 +73,5 @@ public:
 private:
 	bool _started = false;
 	std::atomic<uint64_t> _peaks[4]{};
-	std::atomic<uint32_t> _last{0}, _gaps{0}, _lastGap{0}, _longestGap{0};
+	std::atomic<uint32_t> _last{0}, _gaps{0}, _tight{0}, _over16{0}, _lastGap{0}, _longestGap{0};
 };
