@@ -10,6 +10,7 @@
 
 #include <image/ColorRgb.h>
 #include <infinite-color-engine/SharedOutputColors.h>
+#include <infinite-color-engine/WarmColorAdjustment.h>
 #include <utils/settings.h>
 #include <utils/Logger.h>
 #include <utils/Components.h>
@@ -217,6 +218,7 @@ private:
 	int64_t _flashLastTimestampMs = 0;
 
 	std::optional<float> _vibrance;
+	WarmColorAdjustment _warmColors;
 	std::optional<float> _blackLevelLinear;
 	std::optional<float> _noiseDeadband;
 	std::vector<linalg::vec<float, 3>> _noisePrevLinear;

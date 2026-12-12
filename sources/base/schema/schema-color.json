@@ -419,6 +419,30 @@
 						"default" : 0.0,
 						"propertyOrder" : 35
 					},
+					"orangeGreenReduction" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.01,
+						"title" : "Reduce green in orange LEDs",
+						"default" : 0.0,
+						"propertyOrder" : 36,
+						"required" : false,
+						"minimum" : 0,
+						"maximum" : 0.5
+					},
+					"yellowGreenReduction" :
+					{
+						"type" : "number",
+						"format": "stepper",
+						"step" : 0.01,
+						"title" : "Reduce green in yellow LEDs",
+						"default" : 0.0,
+						"propertyOrder" : 36.5,
+						"required" : false,
+						"minimum" : 0,
+						"maximum" : 0.5
+					},
 					"blackLevel" :
 					{
 						"type" : "number",

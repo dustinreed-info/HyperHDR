@@ -201,6 +201,20 @@
 					"minimum" : 0,
 					"maximum": 1.0
 				},
+				"orangeGreenReduction" :
+				{
+					"type" : "number",
+					"required" : false,
+					"minimum" : 0,
+					"maximum" : 0.5
+				},
+				"yellowGreenReduction" :
+				{
+					"type" : "number",
+					"required" : false,
+					"minimum" : 0,
+					"maximum" : 0.5
+				},
 				"blackLevel" :
 				{
 					"type" : "number",

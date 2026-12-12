@@ -3,11 +3,55 @@
 #include <infinite-color-engine/InfiniteExponentialInterpolator.h>
 #include <infinite-color-engine/ColorSpace.h>
 #include <led-drivers/InfiniteColorEngineRgbw.h>
+#ifndef R5_BASELINE
+#include <infinite-color-engine/WarmColorAdjustment.h>
+#endif
 
 using namespace linalg::aliases;
 using namespace ColorSpaceMath;
 using Order = LedString::ColorOrder;
 constexpr float3 neutral{1.f, 1.f, 1.f};
+
+#ifndef R5_BASELINE
+static void testWarmColors()
+{
+	for (float orange : {0.f, .45f, .5f})
+		for (float yellow : {0.f, .25f, .5f})
+		{
+			const WarmColorAdjustment trim(orange, yellow);
+			for (int red = 0; red <= 255; red += 5)
+				for (int blue = 0; blue <= 255; blue += 5)
+				{
+					float last = -1.f;
+					for (int green = 0; green <= 255; ++green)
+					{
+						const auto input = float3{ float(red), float(green), float(blue) } / 255.f;
+						auto color = input;
+						trim.apply(color);
+						assert(color.x == input.x && color.z == input.z);
+						assert(color.y >= last && color.y <= input.y);
+						assert(linalg::minelem(color) == linalg::minelem(input));
+						if ((orange == 0.f && yellow == 0.f) || red <= blue || green <= blue || green - blue >= 2 * (red - blue))
+							assert(std::abs(color.y - input.y) < 1e-6f);
+						last = color.y;
+					}
+				}
+		}
+
+	const WarmColorAdjustment trim(.45f, .25f);
+	for (auto input : {float3{118,0,40}, float3{53,0,120}, float3{0,120,104}, float3{115,115,115}})
+	{
+		auto color = input / 255.f;
+		trim.apply(color);
+		assert(color == input / 255.f);
+	}
+	float3 orange{.9f, .3f, 0.f}, yellow{.8f, .8f, 0.f};
+	trim.apply(orange);
+	trim.apply(yellow);
+	assert(std::abs(orange.y - .165f) < 1e-6f && std::abs(yellow.y - .6f) < 1e-6f);
+	std::cout << "Warm colors, monotonic green ramps, unchanged white floor and cool colors passed\n";
+}
+#endif
 
 static void testMixer()
 {
@@ -195,6 +239,7 @@ int main()
 	testGamut();
 	testMotion();
 #ifndef R5_BASELINE
+	testWarmColors();
 	testPreview();
 #endif
 }

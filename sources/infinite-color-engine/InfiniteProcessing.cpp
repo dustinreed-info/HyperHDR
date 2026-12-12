@@ -152,6 +152,10 @@ void InfiniteProcessing::updateCurrentConfig(const QJsonObject& config)
 	float saturation = config["saturationGain"].toDouble(1);
 	setBrightnessAndSaturation(brightness, saturation);
 
+	_warmColors = WarmColorAdjustment(
+		static_cast<float>(config["orangeGreenReduction"].toDouble(0.0)),
+		static_cast<float>(config["yellowGreenReduction"].toDouble(0.0)));
+
 	float minimalBacklight = config["backlightThreshold"].toDouble(0);
 	auto coloredBacklight = config["backlightColored"].toBool(true);
 	setMinimalBacklight(minimalBacklight, coloredBacklight);
@@ -232,6 +236,7 @@ void InfiniteProcessing::applyyAllProcessingSteps(std::vector<linalg::vec<float,
 			color = srgbLinearToNonlinear(color);			
 			applyUserGamma(color);
 			applyBrightnessAndSaturation(color);			
+			_warmColors.apply(color);
 			applyMinimalBacklight(color);
 		}
 

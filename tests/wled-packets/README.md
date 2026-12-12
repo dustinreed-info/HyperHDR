@@ -25,3 +25,9 @@ An authenticated administrator can request `sampling: true` on `ledstream-start`
 ## Optional HDR color test
 
 Run `python3 tests/wled-packets/test_hdr_orange.py` with NumPy. For an HDR YUV capture where an orange reference appears red, try `python3 resources/scripts/hdr_orange.py original.3d candidate.3d --strength 0.10` on a copy of the uncompressed three-section HDR table. The script refuses an existing output file. Zero preserves every value. Test with a distinct filename before choosing an override. Compare the preview against the same still on the display, including neutral colors, reds and faces. Use the original LUT to revert. This adjustment is specific to the display and signal path. It leaves the RGB and ordinary YUV sections untouched.
+
+## Warm LED calibration
+
+Use this when the captured video looks right but the LEDs shift orange toward yellow or yellow toward green. The orange and yellow green-reduction settings apply after gamma and saturation, before minimum backlight and smoothing. Both default to zero. A value of 0.20 removes 20% of the green above the common RGB floor at the selected color anchor. Intermediate hues blend the two settings.
+
+Run `bash tests/wled-packets/picture.sh --sanitize` for the RGB ramps and white-channel floor checks. For an on-device comparison use a still with broad pink, red, orange, yellow and cyan patches reaching the edges. Compare the middle of each patch in ICE output with the mapped input at the same LED. A temporary `adjustment` on the current instance accepts `orangeGreenReduction` and `yellowGreenReduction` in the range 0 to 0.50. Check the physical wall, then check a neutral ramp before saving. Both controls can be set back to zero independently of the HDR capture table.
