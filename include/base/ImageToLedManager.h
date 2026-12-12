@@ -25,6 +25,8 @@ public:
 	ImageToLedManager(const LedString& ledString, HyperHdrInstance* hyperhdr);
 
 	void setSize(unsigned width, unsigned height);
+	void resetInput();
+	QJsonObject cropStats() const;
 	void setLedString(const LedString& ledString);
 	bool blackBorderDetectorEnabled() const;
 	int getLedMappingType() const;

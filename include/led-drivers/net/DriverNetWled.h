@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 #include <led-drivers/LedDevice.h>
 #include <led-drivers/InfiniteColorEngineRgbw.h>
@@ -36,6 +37,9 @@ private:
 	int		_apiPort;
 	int		_warlsStreamPort;
 	bool	_useDdp;
+	bool _useWledTimeout = false;
+	std::atomic<uint32_t> _sent{0}, _errors{0};
+	QJsonObject outputStats() const override;
 	bool	_ddp16bit;
 	bool	_overrideBrightness;
 	int		_brightnessLevel;

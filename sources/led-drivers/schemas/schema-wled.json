@@ -69,6 +69,14 @@
 			},
 			"propertyOrder": 6.5
 		},
+		"useWledTimeout": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledUseTimeout",
+			"default": false,
+			"options": { "dependencies": { "useDdp": true } },
+			"propertyOrder": 6.6
+		},
 		"enable_ice_rgbw": {
 			"type": "boolean",
 			"format": "checkbox",

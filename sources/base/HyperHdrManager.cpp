@@ -234,6 +234,16 @@ void HyperHdrManager::updateAdjustments(const QJsonObject& config)
 		QUEUE_CALL_1(instance.get(), updateAdjustments, QJsonObject, config);
 }
 
+QJsonObject HyperHdrManager::getAmbilight(quint8 index)
+{
+	auto* instance = _runningInstances.value(index).get();
+	QJsonObject result;
+	if (instance) {
+		SAFE_CALL_0_RET(instance, getAmbilight, QJsonObject, result);
+	}
+	return result;
+}
+
 QJsonObject HyperHdrManager::getAverageColor(quint8 index)
 {
 	HyperHdrInstance* instance = HyperHdrManager::getHyperHdrInstance(index).get();

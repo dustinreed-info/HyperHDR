@@ -596,7 +596,14 @@ void HyperAPI::handleCurrentStateCommand(const QJsonObject& message, const QStri
 	const QString& subc = message["subcommand"].toString().trimmed();
 	int instance = message["instance"].toInt(0);
 
-	if (subc == "average-color")
+	if (subc == "ambilight")
+	{
+		QJsonObject result;
+		SAFE_CALL_1_RET(_instanceManager.get(), getAmbilight, QJsonObject, result, quint8, quint8(instance));
+		if (result.isEmpty()) sendErrorReply("Instance unavailable", command + "-" + subc, tan);
+		else sendSuccessDataReply(QJsonDocument(result), command + "-" + subc, tan);
+	}
+	else if (subc == "average-color")
 	{
 		QJsonObject avColor = BaseAPI::getAverageColor(instance);
 		sendSuccessDataReply(QJsonDocument(avColor), command + "-" + subc, tan);

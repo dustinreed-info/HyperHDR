@@ -58,6 +58,7 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 		Debug(_log, "Max retry      : {:d}", _maxRetry);
 
 		_useDdp = deviceConfig["useDdp"].toBool(false);
+		_useWledTimeout = _useDdp && deviceConfig["useWledTimeout"].toBool(false);
 		Debug(_log, "Use DDP        : {:s}", (_useDdp) ? "true" : "false");
 
 		_ddp16bit = deviceConfig["ddp16bit"].toBool(false);
@@ -133,8 +134,16 @@ QString DriverNetWled::getOnOffRequest(bool isOn) const
 	{
 		QString state = isOn ? "true" : "false";
 		QString bri = (_overrideBrightness && isOn) ? QString(",\"bri\":%1").arg(_brightnessLevel) : "";
+		// live=true puts WLED into indefinite realtime mode even after DDP stops.
+		if (isOn && _useWledTimeout)
+			return QString("{\"on\":true%1}").arg(bri);
 		return QString("{\"on\":%1,\"live\":%1%2}").arg(state).arg(bri);
 	}
+}
+
+QJsonObject DriverNetWled::outputStats() const
+{
+	return {{"sent", double(_sent.load())}, {"errors", double(_errors.load())}};
 }
 
 bool DriverNetWled::powerOn()
@@ -301,6 +310,8 @@ int DriverNetWled::writeRawChannels(const uint8_t* data, std::size_t ledCount, b
 			std::memcpy(_udpPacket.data() + ddpHeader, start, chunkBytes);
 
 			lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
+			if (lastRc < 0) { ++_errors; return lastRc; }
+			if (isLast) ++_sent;
 			start += chunkBytes;
 			byteOffset += static_cast<uint32_t>(chunkBytes);
 		}
@@ -389,6 +400,8 @@ int DriverNetWled::writeDdpRgb48(const std::vector<linalg::aliases::float3>& col
 		}
 
 		lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
+		if (lastRc < 0) { ++_errors; return lastRc; }
+		if (isLast) ++_sent;
 		ledOffset += chunkLeds;
 	}
 
@@ -438,6 +451,8 @@ int DriverNetWled::writeDdpRgbw64(const std::vector<linalg::aliases::float3>& co
 		}
 
 		lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
+		if (lastRc < 0) { ++_errors; return lastRc; }
+		if (isLast) ++_sent;
 		ledOffset += chunkLeds;
 	}
 

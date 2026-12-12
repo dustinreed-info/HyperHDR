@@ -438,3 +438,79 @@ $(document).ready(function ()
 
 	removeOverlay();
 });
+
+// Ambilight runs only on the visible dashboard. Each sample belongs to the
+// selected instance and the input priority that actually reached its mapper.
+;(function ambilightDiagnostics() {
+	const panel = document.getElementById('ambilight');
+	if (!panel || panel.dataset.bound) return;
+	panel.dataset.bound = '1';
+	const status = panel.querySelector('[data-status]');
+	let previous, timer, busy = false, tan = 41000;
+	const number = (n, digits = 0) => Number.isFinite(n) ? n.toFixed(digits) : '–';
+	const borders = value => Array.isArray(value) ? value.join(' / ') : '–';
+	function show(stage, ...lines) {
+		const target = panel.querySelector('[data-stage="' + stage + '"]');
+		target.style.whiteSpace = 'pre-line';
+		target.textContent = lines.join('\n');
+	}
+	function reset(message) {
+		status.textContent = message;
+		for (const item of panel.querySelectorAll('[data-stage]')) item.textContent = '–';
+		previous = null;
+	}
+	function render(data) {
+		const now = performance.now();
+		const {capture: c, input: i, crop: b, output: o, controller: w} = data;
+		const last = previous && previous.data.instance === data.instance ? previous : null;
+		function rate(group, key) {
+			if (!last) return '–';
+			const old = last.data[group];
+			const current = data[group];
+			let elapsed = now - last.time;
+			if (!old || !current || !(current[key] >= old[key])) return '–';
+			if (group === 'input' && last.data.priority !== data.priority) return '–';
+			if (group === 'controller') {
+				if (current.uptime < old.uptime) return '–';
+				elapsed += old.sampleAge - current.sampleAge;
+			}
+			return elapsed > 250 && elapsed < 3500 ? number(1000 * (current[key] - old[key]) / elapsed, 1) : '–';
+		}
+		status.textContent = 'Instance ' + data.instance + ' · Priority ' + data.priority;
+		if (!c || c.age > 3000) show('capture', c ? 'Stale capture sample' : 'No capture statistics');
+		else show('capture', c.width + ' × ' + c.height + ' · ' + c.format, c.source + ' · ' + number(c.fps, 1) + ' FPS',
+			number(c.restarts) + ' restarts · ' + number(c.errors) + ' send errors');
+		if (!i) show('input', 'No active image');
+		else show('input', i.age > 3000 ? 'Stale input' : rate('input', 'received') + ' in · ' + rate('input', 'processed') + ' processed FPS',
+			'Last frame ' + number(i.age) + ' ms ago', b?.enabled ? 'Detected ' + borders(b.detected) : 'Crop disabled',
+			b?.enabled ? 'Applied ' + borders(b.applied) + (b.pending ? ' · ' + b.pending + ' pending' : '') : '');
+		if (o) show('output', rate('output', 'sent') + ' frames/s', number(o.errors) + ' local send errors',
+			w?.active && w.sampleAge <= 3000 ? (w.format || 'Format unavailable') + (w.fallback ? ' · 8-bit fallback' : '') : '');
+		else show('output', data.configured ? 'DDP disabled' : 'No WLED target');
+		if (!data.configured || !w || w.sampleAge > 3000) show('controller', !data.configured ? 'Unconfigured' : w ? 'Stale controller sample' : 'Waiting for WLED');
+		else show('controller', w.active ? rate('controller', 'rx') + ' packets/s · ' + rate('controller', 'push') + ' PUSH/s' : 'DDP inactive',
+			number(w.fps) + ' LED refreshes/s', 'Last PUSH ' + number(w.age) + ' ms ago',
+			number(w.drop) + ' late · ' + number(w.maxgap) + ' ms largest gap');
+		previous = {data, time: now};
+	}
+	async function sample() {
+		if (!panel.isConnected || !panel.open) { clearInterval(timer); return; }
+		if (busy) return;
+		if (document.hidden || window.websocket?.readyState !== 1) { reset('Paused'); return; }
+		const instance = Number(window.currentHyperHdrInstance);
+		if (previous && previous.data.instance !== instance) reset('Switching instance');
+		busy = true;
+		try {
+			const response = await sendAsyncToHyperhdr('current-state', 'ambilight', {instance}, ++tan);
+			if (!panel.isConnected || !panel.open || document.hidden || instance !== Number(window.currentHyperHdrInstance)) return;
+			if (response?.success && response.info?.instance === instance) render(response.info);
+			else reset('Diagnostics unavailable');
+		} catch { reset('Disconnected'); }
+		finally { busy = false; }
+	}
+	panel.addEventListener('toggle', () => {
+		clearInterval(timer);
+		reset(panel.open ? 'Connecting…' : 'Live when expanded');
+		if (panel.open) { sample(); timer = setInterval(sample, 1000); }
+	});
+})();

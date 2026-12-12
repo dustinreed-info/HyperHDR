@@ -27,6 +27,7 @@
 
 #include <base/HyperHdrInstance.h>
 #include <base/ImageToLedManager.h>
+#include <QJsonArray>
 #include <base/ImageColorAveraging.h>
 #include <blackborder/BlackBorderProcessor.h>
 
@@ -163,8 +164,26 @@ void ImageToLedManager::setSize(unsigned width, unsigned height)
 		return;
 	}
 
-	// Construct a new buffer and mapping
+	_borderProcessor->reset();
 	registerProcessingUnit(width, height, 0, 0, 0, 0);
+}
+
+void ImageToLedManager::resetInput()
+{
+	_borderProcessor->reset();
+	_colorAveraging.reset();
+}
+
+QJsonObject ImageToLedManager::cropStats() const
+{
+	QJsonObject result{{"enabled", _borderProcessor->enabled()}};
+	if (!_colorAveraging || !_borderProcessor->enabled()) return result;
+	const auto detected = _borderProcessor->detected();
+	if (!detected.unknown)
+		result["detected"] = QJsonArray{detected.effectiveTop(), detected.effectiveBottom(), detected.effectiveLeft(), detected.effectiveRight()};
+	result["applied"] = QJsonArray{int(_colorAveraging->topBorder()), int(_colorAveraging->bottomBorder()), int(_colorAveraging->leftBorder()), int(_colorAveraging->rightBorder())};
+	result["pending"] = int(_borderProcessor->pendingFrames());
+	return result;
 }
 
 void ImageToLedManager::setLedString(const LedString& ledString)
@@ -178,7 +197,7 @@ void ImageToLedManager::setLedString(const LedString& ledString)
 		unsigned height = _colorAveraging->height();
 
 		// Construct a new buffer and mapping
-		registerProcessingUnit(width, height, 0, 0, 0, 0);
+		registerProcessingUnit(width, height, _colorAveraging->topBorder(), _colorAveraging->bottomBorder(), _colorAveraging->leftBorder(), _colorAveraging->rightBorder());
 	}
 }
 
@@ -194,7 +213,7 @@ bool ImageToLedManager::blackBorderDetectorEnabled() const
 
 void ImageToLedManager::processFrame(std::vector<float3>& ledColors, const Image<ColorRgb>& frameBuffer)
 {
-	setSize(frameBuffer);;
+	setSize(frameBuffer);
 	verifyBorder(frameBuffer);
 
 	if (_colorAveraging != nullptr && _colorAveraging->width() == frameBuffer.width() && _colorAveraging->height() == frameBuffer.height())
@@ -215,7 +234,7 @@ void ImageToLedManager::setSparseProcessing(bool sparseProcessing)
 		unsigned width = _colorAveraging->width();
 		unsigned height = _colorAveraging->height();
 
-		registerProcessingUnit(width, height, 0, 0, 0, 0);
+		registerProcessingUnit(width, height, _colorAveraging->topBorder(), _colorAveraging->bottomBorder(), _colorAveraging->leftBorder(), _colorAveraging->rightBorder());
 	}
 }
 
@@ -232,7 +251,7 @@ void ImageToLedManager::setLedMappingType(int mapType)
 		unsigned width = _colorAveraging->width();
 		unsigned height = _colorAveraging->height();
 
-		registerProcessingUnit(width, height, 0, 0, 0, 0);
+		registerProcessingUnit(width, height, _colorAveraging->topBorder(), _colorAveraging->bottomBorder(), _colorAveraging->leftBorder(), _colorAveraging->rightBorder());
 	}
 
 	if (_orgmappingType != _mappingType)

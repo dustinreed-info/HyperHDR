@@ -47,6 +47,7 @@ public:
 	void setRefreshTime(int userInterval);
 	virtual QJsonObject discover(const QJsonObject& params);
 	virtual QString discoverFirst();
+	virtual QJsonObject outputStats() const { return {}; }
 	virtual QJsonObject getProperties(const QJsonObject& params);
 	virtual void identify(const QJsonObject& /*params*/) {}
 	virtual void identifyLed(const QJsonObject& /*params*/);

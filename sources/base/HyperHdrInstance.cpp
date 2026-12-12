@@ -35,6 +35,9 @@
 	#include <sstream>	
 #endif
 #include <QMetaMethod>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QTimer>
 
 #include <HyperhdrConfig.h>
 #include <base/HyperHdrInstance.h>
@@ -182,6 +185,16 @@ void HyperHdrInstance::start()
 	// forwards global signals to the corresponding slots
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalClearGlobalInput, this, &HyperHdrInstance::clear);
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalSetGlobalColor, this, &HyperHdrInstance::signalSetGlobalColorHandler);
+	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalCaptureSample, this, [this](int priority, const QJsonObject& sample) {
+		if (sample.isEmpty()) {
+			_captureSamples.remove(priority);
+			if (_framePriority == priority) _framePriority = -1;
+			return;
+		}
+		auto& entry = _captureSamples[priority];
+		entry.data = sample;
+		entry.age.start();
+	});
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalSetGlobalImage, this, &HyperHdrInstance::signalSetGlobalImageHandler);
 
 	// if there is no startup / background effect and no sending capture interface we probably want to push once BLACK (as PrioMuxer won't emit a priority change)
@@ -359,6 +372,79 @@ void HyperHdrInstance::setSmoothing(int time)
 	}
 }
 
+// A snapshot never waits for the controller. Multiple dashboards share a
+// single bounded request to the configured REST endpoint for this instance.
+void HyperHdrInstance::pollController(const QString& host)
+{
+	if (host != _controllerHost) {
+		_controllerHost = host;
+		_controllerPoll.invalidate();
+		_controllerAge.invalidate();
+		_controllerSample = {};
+	}
+	if (host.isEmpty() || _controllerBusy || (_controllerPoll.isValid() && _controllerPoll.elapsed() < 950)) return;
+	const auto parts = host.split(':');
+	const int port = parts.size() == 2 ? parts[1].toInt() : 80;
+	if (parts.size() > 2 || port < 1 || port > 65535) return;
+	QUrl url;
+	url.setScheme("http");
+	url.setHost(parts.first());
+	url.setPort(port);
+	url.setPath("/json/info");
+	if (!url.isValid() || url.host().isEmpty()) return;
+	if (!_diagnosticsNetwork) _diagnosticsNetwork = new QNetworkAccessManager(this);
+	QNetworkRequest request(url);
+	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+	_controllerPoll.start();
+	_controllerBusy = true;
+	auto* reply = _diagnosticsNetwork->get(request);
+	reply->setReadBufferSize(32769);
+	QTimer::singleShot(800, reply, [reply]() { if (reply->isRunning()) reply->abort(); });
+	connect(reply, &QNetworkReply::finished, this, [this, reply, host]() {
+		_controllerBusy = false;
+		reply->deleteLater();
+		if (_controllerHost != host || reply->error() != QNetworkReply::NoError ||
+			reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 || reply->bytesAvailable() > 32768) return;
+		const auto info = QJsonDocument::fromJson(reply->readAll()).object();
+		if (!info["leds"].isObject() || !info["uptime"].isDouble()) return;
+		const auto ddp = info["ddp"].toObject();
+		_controllerSample = {{"uptime", info["uptime"]}, {"active", info["lm"].toString() == "DDP" && info["live"].toBool()},
+			{"fps", info["leds"].toObject()["fps"]}};
+		for (const auto* key : {"rx", "drop", "maxgap", "push", "age", "format", "fallback"})
+			if (ddp.contains(key)) _controllerSample[key] = ddp[key];
+		_controllerAge.start();
+	});
+}
+
+QJsonObject HyperHdrInstance::getAmbilight()
+{
+	const int priority = getCurrentPriority();
+	QJsonObject result{{"instance", int(_instIndex)}, {"priority", priority}};
+	if (_framePriority == priority && _frameAge.isValid()) {
+		result["input"] = QJsonObject{{"received", double(_receivedFrames)}, {"processed", double(_processedFrames)},
+			{"age", double(_frameAge.elapsed())}};
+		result["crop"] = _imageProcessor->cropStats();
+		auto sample = _captureSamples.constFind(priority);
+		if (sample != _captureSamples.cend() && getCurrentPriorityActiveComponent() == hyperhdr::COMP_FLATBUFSERVER) {
+			QJsonObject capture = sample->data;
+			capture["age"] = double(sample->age.elapsed());
+			result["capture"] = capture;
+		}
+	}
+	const auto device = getSetting(settings::type::DEVICE).object();
+	const bool wled = device["type"].toString().toLower() == "wled";
+	const QString host = wled ? device["host"].toString().trimmed() : QString{};
+	pollController(host);
+	result["configured"] = !host.isEmpty();
+	if (!host.isEmpty() && device["useDdp"].toBool()) result["output"] = _ledDeviceWrapper->outputStats();
+	if (_controllerAge.isValid()) {
+		auto controller = _controllerSample;
+		controller["sampleAge"] = double(_controllerAge.elapsed());
+		result["controller"] = controller;
+	}
+	return result;
+}
+
 QJsonObject HyperHdrInstance::getAverageColor()
 {
 	syncCurrentLedColors();
@@ -514,7 +600,15 @@ void HyperHdrInstance::setInputImage(int priority, const Image<ColorRgb>& image,
 			{
 				std::vector<linalg::aliases::float3> colors;
 
+				if (_framePriority != priority) {
+					_framePriority = priority;
+					_receivedFrames = _processedFrames = 0;
+					_imageProcessor->resetInput();
+				}
+				++_receivedFrames;
+				_frameAge.start();
 				_imageProcessor->processFrame(colors, image);
+				if (!colors.empty()) ++_processedFrames;
 
 				if (!colors.empty())
 				{

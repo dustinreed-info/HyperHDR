@@ -40,6 +40,7 @@ using namespace FlatBuffersParser;
 
 // util includes
 #include <utils/FrameDecoder.h>
+#include <utils/GlobalSignals.h>
 
 FlatBuffersServerConnection::FlatBuffersServerConnection(QTcpSocket* socket, QLocalSocket* domain, int timeout, QObject* parent)
 	: QObject(parent)
@@ -194,6 +195,17 @@ void FlatBuffersServerConnection::readyRead()
 
 				_mode = result;
 
+				if (flatImage.captureSource >= 1 && flatImage.captureSource <= 4)
+				{
+					static const char* const sources[] = {"", "Video", "UI", "Video + UI", "UI fallback"};
+					emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, QJsonObject{
+						{"source", QString::fromLatin1(sources[flatImage.captureSource])},
+						{"format", flatImage.format == FLATBUFFERS_IMAGE_FORMAT::NV12 ? "NV12" : "RGB"},
+						{"width", flatImage.width}, {"height", flatImage.height},
+						{"fps", flatImage.captureFpsMilli / 1000.0},
+						{"restarts", double(flatImage.captureRestarts)}, {"errors", double(flatImage.captureErrors)}});
+				}
+
 				emit SignalDirectImageReceivedInTempBuffer(_priority, &flatImage, duration, hyperhdr::Components::COMP_FLATBUFSERVER, _clientDescription);
 			}
 			if (result == FLATBUFFERS_PACKAGE_TYPE::PRIORITY)
@@ -205,6 +217,7 @@ void FlatBuffersServerConnection::readyRead()
 				else
 				{
 					_priority = priority;
+					emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, {});
 					_clientDescription = QString("%1%2").arg(QString::fromStdString(clientDescription)).arg(_clientAddress);
 				}
 			}
@@ -247,6 +260,7 @@ void FlatBuffersServerConnection::forceClose()
 
 void FlatBuffersServerConnection::disconnected()
 {
+	emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, {});
 	Debug(_log, "Socket Closed");
 
 	if (_priority >= 50 && _priority <= 250)

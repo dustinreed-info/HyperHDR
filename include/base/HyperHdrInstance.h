@@ -23,6 +23,9 @@
 #include <utils/Components.h>
 #include <base/LedString.h>
 #include <effects/EffectDefinition.h>
+#include <QElapsedTimer>
+#include <QMap>
+class QNetworkAccessManager;
 #include <effects/ActiveEffectDefinition.h>
 #include <led-drivers/LedDevice.h>
 #include <lut-calibrator/LutCalibrator.h>
@@ -65,6 +68,7 @@ public:
 public slots:
 	bool clear(int priority, bool forceClearAll = false);
 	QJsonObject getAverageColor();
+	QJsonObject getAmbilight();
 	bool hasPriority(int priority);
 	hyperhdr::Components getComponentForPriority(int priority);
 	hyperhdr::Components getCurrentPriorityActiveComponent();
@@ -130,6 +134,17 @@ private slots:
 private:
 	void updateResult(std::vector<linalg::aliases::float3>&& _ledBuffer);
 	void syncCurrentLedColors();
+
+	struct CaptureSample { QJsonObject data; QElapsedTimer age; };
+	QMap<int, CaptureSample> _captureSamples;
+	QElapsedTimer _frameAge, _controllerPoll, _controllerAge;
+	int _framePriority = -1;
+	quint32 _receivedFrames = 0, _processedFrames = 0;
+	QNetworkAccessManager* _diagnosticsNetwork = nullptr;
+	QString _controllerHost;
+	QJsonObject _controllerSample;
+	bool _controllerBusy = false;
+	void pollController(const QString& host);
 
 	const quint8	_instIndex;
 	QTime			_bootEffect;

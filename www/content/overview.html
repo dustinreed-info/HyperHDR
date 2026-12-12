@@ -2,6 +2,21 @@
 	<div class="row">
 		<div class="col-lg-12">
 			<h3 class="page-header"><svg data-src="svg/overview_heartbeat.svg" width="28" height="28" fill="currentColor" class="svg4hyperhdr"></svg><span data-i18n="main_menu_dashboard_token">Dashboard</span></h3>
+			<details class="card card-default mb-3" id="ambilight">
+				<summary class="card-header" style="cursor:pointer">
+					<span class="fw-bold">Ambilight diagnostics</span>
+					<small class="float-end" data-status aria-live="polite">Live when expanded</small>
+				</summary>
+				<div class="card-body">
+					<div class="row g-3" style="font-variant-numeric:tabular-nums">
+						<div class="col-12 col-md-6 col-xl-3"><strong class="text-primary">PicCap</strong><div data-stage="capture"></div></div>
+						<div class="col-12 col-md-6 col-xl-3"><strong class="text-primary">HyperHDR</strong><div data-stage="input"></div></div>
+						<div class="col-12 col-md-6 col-xl-3"><strong class="text-primary">DDP output</strong><div data-stage="output"></div></div>
+						<div class="col-12 col-md-6 col-xl-3"><strong class="text-primary">WLED</strong><div data-stage="controller"></div></div>
+					</div>
+					<small class="d-block mt-3 border-top pt-2 text-muted">Borders in pixels, top / bottom / left / right. LED refresh includes dithering. Late packets are sequence rejects. Network loss is unknown.</small>
+				</div>
+			</details>
 			<div id="dash_intro">
 				<div class="row">
 					<div class="col-12 col-lg-7 col-xl-8 col-xxl-7">

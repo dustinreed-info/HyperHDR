@@ -33,6 +33,7 @@
 #endif
 
 #include <image/ColorRgb.h>
+#include <QJsonObject>
 #include <image/Image.h>
 #include <utils/Components.h>
 
@@ -83,6 +84,7 @@ signals:
 
 	void SignalClearGlobalInput(int priority, bool forceClearAll);
 
+	void SignalCaptureSample(int priority, QJsonObject sample);
 	void SignalSetGlobalImage(int priority, const Image<ColorRgb>& image, int timeout_ms, hyperhdr::Components origin, QString clientDescription);
 
 	void SignalSetGlobalColor(int priority, const QVector<ColorRgb>& ledColor, int timeout_ms, hyperhdr::Components origin, QString clientDescription);

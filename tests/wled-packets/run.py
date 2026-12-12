@@ -77,6 +77,7 @@ using namespace linalg::aliases;
 class DriverNetWled {
 public:
     unsigned _ledCount = 0, _ledRGBCount = 0, packetCount = 0;
+    unsigned _sent = 0, _errors = 0;
     bool _useDdp = false;
     uint8_t _ddpSequenceNum = 0;
     int result = 0;
@@ -191,6 +192,21 @@ int main() {
     sender.result = 0; sender.packetCount = 0;
     require(sender.writeFiniteColors(sk) == 0 && sender.packets[0].size == 500);
     std::vector<uint8_t> skRgbw(165 * 4, 0);
+    sender._useDdp = true;
+    for (unsigned count : {180u,181u,240u,241u,500u}) {
+        std::vector<linalg::aliases::float3> frame(count);
+        std::vector<uint8_t> raw(count*4);
+        sender.result = -1;
+        auto sentBefore = sender._sent, errorsBefore = sender._errors;
+        sender.packetCount = 0;
+        require(sender.writeDdpRgb48(frame) == -1 && sender.packetCount == 1);
+        sender.packetCount = 0;
+        require(sender.writeDdpRgbw64(frame) == -1 && sender.packetCount == 1);
+        sender.packetCount = 0;
+        require(sender.writeRawChannels(raw.data(), count, true) == -1 && sender.packetCount == 1);
+        require(sender._sent == sentBefore && sender._errors == errorsBefore + 3);
+    }
+    sender.result = 0;
     std::vector<linalg::aliases::float3> skFloat(165, linalg::aliases::float3{0.002f, 0.5f, 1.0f});
     // Verify DDP 16-bit RGB48 framing (dataType 0x0C), 240-LED chunking, and big-endian rounding
     for (unsigned count : {1u, 165u, 240u, 241u, 500u}) {

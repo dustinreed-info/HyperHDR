@@ -104,6 +104,13 @@ void BlackBorderProcessor::setEnabled(bool enable)
 	_enabled = enable;
 }
 
+void BlackBorderProcessor::reset()
+{
+	_currentBorder = _previousDetectedBorder = _detected = BlackBorder{true, -1, -1};
+	_consistentCnt = 0;
+	_inconsistentCnt = _maxInconsistentCnt;
+}
+
 bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 {
 	// the new changes ignore false small borders (no reset of consistance)
@@ -216,7 +223,14 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 	{
 		// Bright content appeared inside a previously cropped bar (e.g. IMAX aspect switch):
 		// start a fast-uncrop streak immediately instead of letting _maxInconsistentCnt swallow it.
-		if (!isUncropping(_previousDetectedBorder))
+		// Alternating single-edge overlays never constitute a symmetric expansion.
+		auto shrinkingEdges = [&](const BlackBorder& b) {
+			return (b.effectiveTop() < _currentBorder.effectiveTop())
+				| ((b.effectiveBottom() < _currentBorder.effectiveBottom()) << 1)
+				| ((b.effectiveLeft() < _currentBorder.effectiveLeft()) << 2)
+				| ((b.effectiveRight() < _currentBorder.effectiveRight()) << 3);
+		};
+		if (!isUncropping(_previousDetectedBorder) || shrinkingEdges(newDetectedBorder) != shrinkingEdges(_previousDetectedBorder))
 		{
 			_previousDetectedBorder = newDetectedBorder;
 			_consistentCnt = 1;
@@ -284,7 +298,7 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 {
 	// get the border for the single image
-	BlackBorder imageBorder;
+	BlackBorder imageBorder{true, 0, 0};
 	imageBorder.horizontalSize = 0;
 	imageBorder.verticalSize = 0;
 
@@ -312,10 +326,23 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 	}
 	else if (_detectionMode == "subtitle") {
 		imageBorder = _borderDetector->process_subtitle(image);
+		_detected = imageBorder;
 		// A frame too dark to measure does not contradict known bars: keep the crop instead of
 		// counting towards an unknown border, so dark scenes don't expose subtitles in the bar.
 		if (imageBorder.unknown && !_currentBorder.unknown)
 			return false;
+	}
+	if (_detectionMode != "subtitle") _detected = imageBorder;
+	if (_detectionMode == "subtitle" && !imageBorder.unknown && !_currentBorder.unknown)
+	{
+		const int top = _currentBorder.effectiveTop() - int(_blurRemoveCnt);
+		const int bottom = _currentBorder.effectiveBottom() - int(_blurRemoveCnt);
+		if (imageBorder.bottomSize >= bottom && imageBorder.topSize < top &&
+			_borderDetector->detachedBand(image, false, imageBorder.topSize, top, imageBorder))
+			imageBorder.topSize = top;
+		if (imageBorder.topSize >= top && imageBorder.bottomSize < bottom &&
+			_borderDetector->detachedBand(image, true, imageBorder.bottomSize, bottom, imageBorder))
+			imageBorder.bottomSize = bottom;
 	}
 	// Normalize explicit 4-side sizes and add blur removal independently per active side
 	if (!imageBorder.unknown)

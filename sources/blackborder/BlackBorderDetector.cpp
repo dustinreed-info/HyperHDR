@@ -237,10 +237,8 @@ void BlackBorderDetector::setSubtitleScanlines(const std::vector<int>& top, cons
 }
 
 // Subtitle mode for letterboxed video (https://github.com/awawa-dev/HyperHDR/issues/821).
-// Subtitles are usually drawn inside the bottom bar, so the bar height is measured at the
-// top, across the whole width, and assumed to be the same at the bottom. The bottom is only
-// sampled near its corners (10% and 90%), outside centered captions, so that video with a
-// smaller bottom bar is still not cropped too much. The smaller of both bounds the crop.
+// Keep opposing measurements independent so text on one side cannot trigger
+// the short, symmetric aspect-ratio switch.
 BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) const
 {
 	const BlackBorder unknownBorder{ true, -1, 0 };
@@ -253,32 +251,19 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 		cols[i] = uint64_t(image.width() - 1) * ((i + 1) * 10) / 100;
 
 	const unsigned lastRow = image.height() - 1;
-	int firstNonBlackY = -1;
-	for (unsigned y = 0; y < image.height() / 3; ++y)
-	{
-		bool found = false;
-		for (unsigned i = 0; i < TOP_COLUMNS; ++i)
-		{
-			const uint16_t bit = static_cast<uint16_t>(1u << i);
-			if ((_subtitleBottomScanlines & bit) && !isBlack(image(cols[i], lastRow - y)))
-			{
-				found = true;
-				break;
-			}
-			if ((_subtitleTopScanlines & bit) && !isBlack(image(cols[i], y)))
-			{
-				found = true;
-				break;
-			}
-		}
-		if (found)
-		{
-			firstNonBlackY = int(y);
-			break;
-		}
+	auto measure = [&](uint16_t mask, bool bottom) {
+		for (unsigned y = 0; y < image.height() / 3; ++y)
+			for (unsigned i = 0; i < TOP_COLUMNS; ++i)
+				if ((mask & (1u << i)) && !isBlack(image(cols[i], bottom ? lastRow - y : y)))
+					return int(y);
+		return -1;
+	};
+	if (image.width() < 3) {
+		const int top = measure(_subtitleTopScanlines, false);
+		const int bottom = measure(_subtitleBottomScanlines, true);
+		if (top < 0 || bottom < 0) return unknownBorder;
+		return BlackBorder{ false, std::min(top, bottom), 0, top, bottom, 0, 0 };
 	}
-	if (firstNonBlackY == -1)
-		return unknownBorder;
 
 	// Also detect 4:3 pillarbox side bars independently across mid-frame rows (25%, 50%, 75%)
 	// so classic TV, retro content, and asymmetric UI sidebars light both edges accurately.
@@ -307,10 +292,39 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 	if (leftBorder == -1 || rightBorder == -1)
 		return unknownBorder;
 
-	return BlackBorder{ false, firstNonBlackY, std::min(leftBorder, rightBorder), firstNonBlackY, firstNonBlackY, leftBorder, rightBorder };
+	// In 4:3 content both 10% and 90% bottom samples can land in a side bar.
+	// Interpret the selected columns relative to the measured picture width.
+	if (leftBorder || rightBorder) {
+		const unsigned span = lastCol - leftBorder - rightBorder;
+		for (unsigned i = 0; i < TOP_COLUMNS; ++i)
+			cols[i] = leftBorder + uint64_t(span) * ((i + 1) * SCANLINE_SPACING) / 100;
+	}
+	const int top = measure(_subtitleTopScanlines, false);
+	const int bottom = measure(_subtitleBottomScanlines, true);
+	if (top < 0 || bottom < 0) return unknownBorder;
+	return BlackBorder{ false, std::min(top, bottom), std::min(leftBorder, rightBorder), top, bottom, leftBorder, rightBorder };
 }
 
 ///
+/// Two completely dark rows between an isolated bright band and the locked
+/// picture distinguish overlaid text from a genuine one-sided expansion.
+bool BlackBorderDetector::detachedBand(const Image<ColorRgb>& image, bool bottom, int start, int limit, const BlackBorder& bounds) const
+{
+	const auto mask = bottom ? _subtitleBottomScanlines : _subtitleTopScanlines;
+	const unsigned span = image.width() - 1 - bounds.leftSize - bounds.rightSize;
+	unsigned darkRows = 0;
+	for (int y = start + 1; y < std::min(limit, int(image.height())); ++y)
+	{
+		bool dark = true;
+		for (unsigned i = 0; i < SCANLINE_COUNT && dark; ++i)
+			if (mask & (1u << i))
+				dark = isBlack(image(bounds.leftSize + uint64_t(span) * ((i+1)*SCANLINE_SPACING) / 100, bottom ? image.height()-1-y : y));
+		darkRows = dark ? darkRows + 1 : 0;
+		if (darkRows >= 2) return true;
+	}
+	return false;
+}
+
 /// osd detection mode (find x then y at detected x to avoid changes by osd overlays)
 BlackBorder BlackBorderDetector::process_osd(const Image<ColorRgb>& image) const
 {

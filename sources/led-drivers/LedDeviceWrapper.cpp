@@ -138,6 +138,11 @@ QString LedDeviceWrapper::getActiveDeviceType() const
 	return value;
 }
 
+QJsonObject LedDeviceWrapper::outputStats() const
+{
+	return _ledDevice ? _ledDevice->outputStats() : QJsonObject{};
+}
+
 bool LedDeviceWrapper::enabled() const
 {
 	return _enabled;

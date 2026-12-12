@@ -1,0 +1,54 @@
+"""Exercise WLED power requests with the real Qt JSON types and driver method."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[2]
+driver = root / 'sources/led-drivers/net/DriverNetWled.cpp'
+schema = json.loads((root / 'sources/led-drivers/schemas/schema-wled.json').read_text())
+option = schema['properties']['useWledTimeout']
+assert option['default'] is False and option['options']['dependencies'] == {'useDdp': True}
+source = driver.read_text()
+start = source.index('QString DriverNetWled::getOnOffRequest(')
+end = source.index('\n}', start) + 2
+harness = """
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <cassert>
+
+struct DriverNetWled {
+    bool _restoreConfig = false, _overrideBrightness = false, _useWledTimeout = false;
+    int _brightnessLevel = 250;
+    QJsonDocument _configBackup;
+    QString getOnOffRequest(bool isOn) const;
+};
+""" + source[start:end] + """
+int main() {
+    DriverNetWled driver;
+    for (bool timeout : {false, true})
+        for (bool brightness : {false, true})
+            for (bool restore : {false, true}) {
+                driver._restoreConfig = restore;
+                driver._overrideBrightness = brightness;
+                driver._useWledTimeout = timeout;
+                driver._configBackup = QJsonDocument(QJsonObject{{"on", true}, {"bri", 75}, {"live", false}});
+                auto on = QJsonDocument::fromJson(driver.getOnOffRequest(true).toUtf8()).object();
+                assert(on["on"].toBool() && on.contains("live") != timeout);
+                if (!timeout) assert(on["live"].toBool());
+                assert(on.contains("bri") == brightness);
+                if (brightness) assert(on["bri"].toInt() == 250);
+                auto off = QJsonDocument::fromJson(driver.getOnOffRequest(false).toUtf8()).object();
+                assert(off.contains("live") && !off["live"].toBool());
+                if (restore) assert(off == driver._configBackup.object());
+                else assert(!off["on"].toBool() && !off.contains("bri"));
+            }
+}
+"""
+qt = 'Qt6Core' if not subprocess.call(['pkg-config', '--exists', 'Qt6Core']) else 'Qt5Core'
+flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', qt], text=True).split()
+with tempfile.TemporaryDirectory() as tmp:
+    exe = str(Path(tmp) / 'power')
+    subprocess.run(['g++', '-std=c++20', '-fPIC', '-o', exe, '-x', 'c++', '-', *flags], input=harness, text=True, check=True)
+    subprocess.run([exe], check=True)
+print('All 8 combinations of timeout, brightness override and original state restoration passed.')

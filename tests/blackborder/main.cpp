@@ -39,8 +39,63 @@ namespace
 	}
 }
 
+namespace hyperhdr
+{
+	struct BlackBorderProcessor
+	{
+		unsigned _unknownSwitchCnt = 600, _borderSwitchCnt = 15, _maxInconsistentCnt = 10, _blurRemoveCnt = 2;
+		std::string _detectionMode = "subtitle";
+		BlackBorderDetector detector{0.05};
+		BlackBorderDetector* _borderDetector = &detector;
+		BlackBorder _currentBorder{}, _previousDetectedBorder{}, _detected{};
+		unsigned _consistentCnt = 0, _inconsistentCnt = 10;
+		bool enabled() const { return true; }
+		void reset();
+		bool updateBorder(const BlackBorder&);
+		bool process(const Image<ColorRgb>&);
+	};
+	#include "transitions.inc"
+}
+
+void testTransitions()
+{
+	hyperhdr::BlackBorderProcessor processor;
+	processor.reset();
+	auto run = [&](const char* label, const Image<ColorRgb>& image, int frames, int top, int bottom, int left = 0, int right = 0) {
+		for (int i = 0; i < frames; ++i) {
+			processor.process(image);
+			++checks;
+			if (!(processor._currentBorder == hyperhdr::BlackBorder{false, 0, 0, top, bottom, left, right})) {
+				++failures;
+				std::cerr << label << " failed at " << i << std::endl;
+			}
+		}
+	};
+	Image<ColorRgb> bars(384, 216), text(384, 216), dark(384, 216), larger(384, 216), full(384, 216), classic(384, 216);
+	for (auto* image : {&bars, &text, &dark, &larger, &full, &classic}) image->clear();
+	for (auto* image : {&bars, &text, &larger}) paint(*image, 0, 25, 384, 191, ColorRgb::WHITE);
+	paint(text, 70, 202, 370, 207, ColorRgb::WHITE);
+	paint(larger, 0, 191, 384, 207, ColorRgb::WHITE);
+	paint(full, 0, 0, 384, 216, ColorRgb::WHITE);
+	paint(classic, 48, 0, 336, 216, ColorRgb::WHITE);
+	run("initial", bars, 60, 27, 27);
+	run("right caption", text, 5, 27, 27);
+	run("clean again", bars, 80, 27, 27);
+	run("long caption", text, 45, 27, 27);
+	run("dark scene", dark, 20, 27, 27);
+	run("one-edge wait", larger, 14, 27, 27);
+	run("one-edge expansion", larger, 1, 27, 11);
+	run("IMAX wait", full, 3, 27, 11);
+	run("IMAX expansion", full, 1, 0, 0);
+	processor.reset();
+	run("pillarbox", classic, 40, 0, 0, 50, 50);
+	run("pillarbox wait", full, 3, 0, 0, 50, 50);
+	run("pillarbox expansion", full, 1, 0, 0);
+}
+
 int main()
 {
+	testTransitions();
 	hyperhdr::BlackBorderDetector detector(0.05);
 	auto clean = letterbox();
 	expect("clean letterbox", detector.process_subtitle(clean), 16);

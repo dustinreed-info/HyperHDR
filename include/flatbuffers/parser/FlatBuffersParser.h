@@ -55,6 +55,8 @@ namespace FlatBuffersParser
 		int width;
 		int height;
 		int size;
+		uint8_t captureSource;
+		uint32_t captureFpsMilli, captureRestarts, captureErrors;
 	};
 
 

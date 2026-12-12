@@ -23,6 +23,9 @@ namespace hyperhdr
 
 		BlackBorder getCurrentBorder() const;
 		bool enabled() const;
+		void reset();
+		BlackBorder detected() const { return _detected; }
+		unsigned pendingFrames() const { return _previousDetectedBorder == _currentBorder ? 0 : _consistentCnt; }
 
 		void setEnabled(bool enable);
 		void setHardDisable(bool disable);
@@ -44,6 +47,7 @@ namespace hyperhdr
 		unsigned _blurRemoveCnt;
 		QString _detectionMode;
 		std::unique_ptr<BlackBorderDetector> _borderDetector;
+		BlackBorder _detected{true, -1, -1};
 		BlackBorder _currentBorder;
 		BlackBorder _previousDetectedBorder;
 		unsigned _consistentCnt;

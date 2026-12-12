@@ -28,3 +28,14 @@ add_executable(BlackBorderTest
 target_include_directories(BlackBorderTest PRIVATE ${HYPERHDR_ROOT}/include)
 target_link_libraries(BlackBorderTest PRIVATE Threads::Threads ${QT_CORE})
 add_test(NAME subtitle_blackborder COMMAND BlackBorderTest)
+
+# Compile the production transition methods without the daemon or settings service.
+set(PROCESSOR "${HYPERHDR_ROOT}/sources/blackborder/BlackBorderProcessor.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROCESSOR}")
+file(READ "${PROCESSOR}" processor_source)
+string(FIND "${processor_source}" "void BlackBorderProcessor::reset()" begin)
+string(FIND "${processor_source}" "void BlackBorderProcessor::handleSettingsUpdate(" end)
+math(EXPR length "${end} - ${begin}")
+string(SUBSTRING "${processor_source}" ${begin} ${length} transitions)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/transitions.inc" "${transitions}")
+target_include_directories(BlackBorderTest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

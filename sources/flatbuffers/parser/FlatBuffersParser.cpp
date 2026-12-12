@@ -170,6 +170,10 @@ int FlatBuffersParser::decodeIncomingFlatbuffersFrame(void* builder, const uint8
 		{
 			auto flatImage = static_cast<const hyperhdrnet::Image*>(reqPtr);
 			*duration = flatImage->duration();
+			image.captureSource = flatImage->capture_source();
+			image.captureFpsMilli = flatImage->capture_fps_milli();
+			image.captureRestarts = flatImage->capture_restarts();
+			image.captureErrors = flatImage->capture_errors();
 
 			const void* rawFlatImage;
 			if ((rawFlatImage = flatImage->data_as_RawImage()) != nullptr)
