@@ -1,4 +1,5 @@
-#include <iostream>
+#include <algorithm>
+#include <cmath>
 #include <QJsonArray>
 
 #include <base/HyperHdrInstance.h>
@@ -107,6 +108,7 @@ void BlackBorderProcessor::setEnabled(bool enable)
 void BlackBorderProcessor::reset()
 {
 	_holdCropUntil = {};
+	_fullFrames = 0;
 	_currentBorder = _previousDetectedBorder = _detected = BlackBorder{true, -1, -1};
 	_consistentCnt = 0;
 	_inconsistentCnt = _maxInconsistentCnt;
@@ -114,19 +116,6 @@ void BlackBorderProcessor::reset()
 
 bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 {
-	// the new changes ignore false small borders (no reset of consistance)
-	// as long as the previous stable state returns within 10 frames
-	// and will only switch to a new border if it is realy detected stable >50 frames
-
-	// sometimes the grabber delivers "bad" frames with a smaller black border (looks like random number every few frames and even when freezing the image)
-	// maybe some interferences of the power supply or bad signal causing this effect - not exactly sure what causes it but changing the power supply of the converter significantly increased that "random" effect on my system
-	// (you can check with the debug output below or if you want i can provide some output logs)
-	// this "random effect" caused the old algorithm to switch to that smaller border immediatly, resulting in a too small border being detected
-	// makes it look like the border detectionn is not working - since the new 3 line detection algorithm is more precise this became a problem specialy in dark scenes
-	// wisc
-
-	//	std::cout << "c: " << setw(2) << _currentBorder.verticalSize << " " << setw(2) << _currentBorder.horizontalSize << " p: " << setw(2) << _previousDetectedBorder.verticalSize << " " << setw(2) << _previousDetectedBorder.horizontalSize << " n: " << setw(2) << newDetectedBorder.verticalSize << " " << setw(2) << newDetectedBorder.horizontalSize << " c:i " << setw(2) << _consistentCnt << ":" << setw(2) << _inconsistentCnt << std::endl;
-
 	// Helper: check if newDetectedBorder expands the active video area (shrinks any currently cropped edge)
 	const auto isUncropping = [&](const BlackBorder& candidate) -> bool {
 		if (_currentBorder.unknown || candidate.unknown)
@@ -157,66 +146,44 @@ bool BlackBorderProcessor::updateBorder(const BlackBorder& newDetectedBorder)
 		return singleEdgeCnt;
 	};
 
-		// set the consistency counter
-	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown
-		&& (newDetectedBorder.effectiveTop() > 0 || newDetectedBorder.effectiveBottom() > 0
-			|| newDetectedBorder.effectiveLeft() > 0 || newDetectedBorder.effectiveRight() > 0))
+	// A lock belongs to four specific edges. Sharing a streak between
+	// unrelated crops on the same axis can latch an isolated bad minimum.
+	if (_detectionMode == "subtitle" && !newDetectedBorder.unknown)
 	{
-		constexpr int MIN_PROTECTED_BAR = 8;
-		const bool hProtected = !_currentBorder.unknown && (_currentBorder.effectiveTop() > MIN_PROTECTED_BAR || _currentBorder.effectiveBottom() > MIN_PROTECTED_BAR);
-		const bool vProtected = !_currentBorder.unknown && (_currentBorder.effectiveLeft() > MIN_PROTECTED_BAR || _currentBorder.effectiveRight() > MIN_PROTECTED_BAR);
-		const bool hasProtectedBar = hProtected || vProtected;
-		// A confirmed portrait frame is a different aspect ratio from a
-		// locked 4:3 program. Acquire it with the normal stability delay.
-		const bool enteringPortrait = newDetectedBorder.portrait && !_currentBorder.portrait;
-		if (hasProtectedBar && !enteringPortrait
-			&& (!hProtected || (newDetectedBorder.effectiveTop() >= _currentBorder.effectiveTop() && newDetectedBorder.effectiveBottom() >= _currentBorder.effectiveBottom()))
-			&& (!vProtected || (newDetectedBorder.effectiveLeft() >= _currentBorder.effectiveLeft() && newDetectedBorder.effectiveRight() >= _currentBorder.effectiveRight()))
-			&& (hProtected || (newDetectedBorder.effectiveTop() <= MIN_PROTECTED_BAR && newDetectedBorder.effectiveBottom() <= MIN_PROTECTED_BAR))
-			&& (vProtected || (newDetectedBorder.effectiveLeft() <= MIN_PROTECTED_BAR && newDetectedBorder.effectiveRight() <= MIN_PROTECTED_BAR)))
+		const auto& next = newDetectedBorder;
+		const bool expanding = isUncropping(next);
+		const bool fastFull = _fullFrames >= 3 && expanding;
+		const auto near = [](int a, int b) {
+			return a == b || (a > 0 && b > 0 && std::abs(a - b) <= 2);
+		};
+		auto& pending = _previousDetectedBorder;
+		const bool agrees = !pending.unknown && next.portrait == pending.portrait
+			&& near(next.topSize, pending.topSize) && near(next.bottomSize, pending.bottomSize)
+			&& near(next.leftSize, pending.leftSize) && near(next.rightSize, pending.rightSize);
+		if (next == _currentBorder)
 		{
-			// Once a real letterbox/pillarbox crop (>8px) is active, darker frames measure a deeper bar
-			// on that same axis: keep the active crop locked without blocking a real bar on the other axis.
-			_previousDetectedBorder = _currentBorder;
-			++_consistentCnt;
-			_inconsistentCnt = 0;
-			return false;
-		}
-		const bool prevHasBar = !_previousDetectedBorder.unknown
-			&& (_previousDetectedBorder.effectiveTop() > MIN_PROTECTED_BAR || _previousDetectedBorder.effectiveBottom() > MIN_PROTECTED_BAR
-				|| _previousDetectedBorder.effectiveLeft() > MIN_PROTECTED_BAR || _previousDetectedBorder.effectiveRight() > MIN_PROTECTED_BAR);
-		const bool newHasH = (newDetectedBorder.effectiveTop() > MIN_PROTECTED_BAR || newDetectedBorder.effectiveBottom() > MIN_PROTECTED_BAR);
-		const bool prevHasH = (_previousDetectedBorder.effectiveTop() > MIN_PROTECTED_BAR || _previousDetectedBorder.effectiveBottom() > MIN_PROTECTED_BAR);
-		const bool newHasV = (newDetectedBorder.effectiveLeft() > MIN_PROTECTED_BAR || newDetectedBorder.effectiveRight() > MIN_PROTECTED_BAR);
-		const bool prevHasV = (_previousDetectedBorder.effectiveLeft() > MIN_PROTECTED_BAR || _previousDetectedBorder.effectiveRight() > MIN_PROTECTED_BAR);
-		const bool sameRealAxes = (newHasH == prevHasH) && (newHasV == prevHasV)
-			&& newDetectedBorder.portrait == _previousDetectedBorder.portrait;
-		const bool canAcquireOrRefine = !hasProtectedBar || enteringPortrait
-			|| (newHasH && !hProtected)
-			|| (newHasV && !vProtected)
-			|| (hProtected && (_previousDetectedBorder.effectiveTop() < _currentBorder.effectiveTop() || _previousDetectedBorder.effectiveBottom() < _currentBorder.effectiveBottom()))
-			|| (vProtected && (_previousDetectedBorder.effectiveLeft() < _currentBorder.effectiveLeft() || _previousDetectedBorder.effectiveRight() < _currentBorder.effectiveRight()));
-		if (prevHasBar && sameRealAxes && canAcquireOrRefine)
-		{
-			// While acquiring or refining a bar during moving/dark scenes, dark shadows fluctuate the
-			// measured edge deeper than the true picture edge. Keep advancing consistency and tighten
-			// each side down to the smallest border seen in the streak.
-			_previousDetectedBorder.topSize = std::min(_previousDetectedBorder.effectiveTop(), newDetectedBorder.effectiveTop());
-			_previousDetectedBorder.bottomSize = std::min(_previousDetectedBorder.effectiveBottom(), newDetectedBorder.effectiveBottom());
-			_previousDetectedBorder.leftSize = std::min(_previousDetectedBorder.effectiveLeft(), newDetectedBorder.effectiveLeft());
-			_previousDetectedBorder.rightSize = std::min(_previousDetectedBorder.effectiveRight(), newDetectedBorder.effectiveRight());
-			_previousDetectedBorder.horizontalSize = std::min(_previousDetectedBorder.topSize, _previousDetectedBorder.bottomSize);
-			_previousDetectedBorder.verticalSize = std::min(_previousDetectedBorder.leftSize, _previousDetectedBorder.rightSize);
-			++_consistentCnt;
-			_inconsistentCnt = 0;
-			const unsigned neededCnt = isUncropping(_previousDetectedBorder) ? requiredUncropCnt(_previousDetectedBorder) : _borderSwitchCnt;
-			if (_consistentCnt >= neededCnt)
+			// A single clean frame cancels a tentative expansion. Allow
+			// brief gaps in the evidence for a new inward crop.
+			if (pending == _currentBorder || isUncropping(pending) || ++_inconsistentCnt > _maxInconsistentCnt)
 			{
-				_currentBorder = _previousDetectedBorder;
-				return true;
+				pending = _currentBorder;
+				_consistentCnt = _inconsistentCnt = 0;
 			}
 			return false;
 		}
+		if (!agrees || isUncropping(pending) != expanding)
+		{
+			pending = next;
+			_consistentCnt = _inconsistentCnt = 0;
+		}
+		// Count gaps over this entire acquisition. Otherwise an isolated
+		// shadow recurring once every few frames can eventually win.
+		++_consistentCnt;
+		const unsigned needed = expanding ? requiredUncropCnt(next) : _borderSwitchCnt;
+		if (!_currentBorder.unknown && !fastFull && _consistentCnt < needed) return false;
+		_currentBorder = pending;
+		_consistentCnt = _inconsistentCnt = 0;
+		return true;
 	}
 
 	if (newDetectedBorder == _previousDetectedBorder)
@@ -336,6 +303,12 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 		// counting towards an unknown border, so dark scenes don't expose subtitles in the bar.
 		if (imageBorder.unknown && !_currentBorder.unknown)
 		{
+			_fullFrames = 0;
+			if (++_inconsistentCnt > _maxInconsistentCnt)
+			{
+				_previousDetectedBorder = _currentBorder;
+				_consistentCnt = _inconsistentCnt = 0;
+			}
 			if (_borderDetector->isDarkFrame(image))
 			{
 				// Shadows can look like new bars as the picture fades back in.
@@ -348,16 +321,21 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 		}
 	}
 	if (_detectionMode != "subtitle") _detected = imageBorder;
-	if (_detectionMode == "subtitle" && !imageBorder.unknown && !_currentBorder.unknown)
+	if (_detectionMode == "subtitle" && !imageBorder.unknown)
 	{
-		const int top = _currentBorder.effectiveTop() - int(_blurRemoveCnt);
-		const int bottom = _currentBorder.effectiveBottom() - int(_blurRemoveCnt);
-		if (imageBorder.bottomSize >= bottom && imageBorder.topSize < top &&
-			_borderDetector->detachedBand(image, false, imageBorder.topSize, top, imageBorder))
-			imageBorder.topSize = top;
-		if (imageBorder.topSize >= top && imageBorder.bottomSize < bottom &&
-			_borderDetector->detachedBand(image, true, imageBorder.bottomSize, bottom, imageBorder))
-			imageBorder.bottomSize = bottom;
+		const auto raw = [&](int n) { return n > 0 ? std::max(0, n - int(_blurRemoveCnt)) : 0; };
+		const BlackBorder previous{_currentBorder.unknown, 0, 0, raw(_currentBorder.effectiveTop()),
+			raw(_currentBorder.effectiveBottom()), raw(_currentBorder.effectiveLeft()), raw(_currentBorder.effectiveRight()),
+			_currentBorder.portrait};
+		bool full = false;
+		imageBorder = _borderDetector->confirmEdges(image, imageBorder, previous, full);
+		_fullFrames = full ? std::min(3U, _fullFrames + 1) : 0;
+		if (imageBorder.bottomSize >= previous.bottomSize && imageBorder.topSize < previous.topSize &&
+			_borderDetector->detachedBand(image, false, imageBorder.topSize, previous.topSize, imageBorder))
+			imageBorder.topSize = previous.topSize;
+		if (imageBorder.topSize >= previous.topSize && imageBorder.bottomSize < previous.bottomSize &&
+			_borderDetector->detachedBand(image, true, imageBorder.bottomSize, previous.bottomSize, imageBorder))
+			imageBorder.bottomSize = previous.bottomSize;
 	}
 	// Normalize explicit 4-side sizes and add blur removal independently per active side
 	if (!imageBorder.unknown)
@@ -366,10 +344,16 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 		int bottom = imageBorder.effectiveBottom();
 		int left = imageBorder.effectiveLeft();
 		int right = imageBorder.effectiveRight();
-		if (top > 0) top += _blurRemoveCnt;
-		if (bottom > 0) bottom += _blurRemoveCnt;
-		if (left > 0) left += _blurRemoveCnt;
-		if (right > 0) right += _blurRemoveCnt;
+		// A large configured blur margin must still leave a valid picture.
+		auto addMargin = [&](int& a, int& b, int size) {
+			const int edges = (a > 0) + (b > 0);
+			if (!edges) return;
+			const int margin = std::min(int(_blurRemoveCnt), (size - 1 - a - b) / edges);
+			if (a > 0) a += margin;
+			if (b > 0) b += margin;
+		};
+		addMargin(top, bottom, image.height());
+		addMargin(left, right, image.width());
 		if (_detectionMode == "subtitle" && !_currentBorder.unknown)
 		{
 			// A shrinking edge must never fast-track a new crop on another edge.

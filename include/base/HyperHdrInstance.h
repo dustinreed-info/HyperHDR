@@ -75,7 +75,7 @@ public slots:
 	QJsonObject getAmbilight(QString poll);
 	QJsonObject rgbwPreview() const;
 	QJsonObject iceCommand(QJsonObject request);
-	QJsonObject samplingMap() const;
+	QJsonObject samplingMap(bool diagnostics) const;
 	void snapshotPreview(PreviewFrame& frame, const QString& overlay);
 	bool hasPriority(int priority);
 	hyperhdr::Components getComponentForPriority(int priority);

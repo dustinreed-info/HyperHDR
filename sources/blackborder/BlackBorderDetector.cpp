@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 using namespace hyperhdr;
 
@@ -362,6 +363,85 @@ BlackBorder BlackBorderDetector::process_subtitle(const Image<ColorRgb>& image) 
 	const int bottom = measure(_subtitleBottomScanlines, true);
 	if (top < 0 || bottom < 0) return unknownBorder;
 	return BlackBorder{ false, std::min(top, bottom), std::min(leftBorder, rightBorder), top, bottom, leftBorder, rightBorder, portrait };
+}
+
+// The configured scanlines nominate a boundary. Check its shape before
+// moving the sampling map. A shadow can look black along both subtitle
+// probes without forming a straight, dark strip across the picture.
+BlackBorder BlackBorderDetector::confirmEdges(const Image<ColorRgb>& image, const BlackBorder& scan,
+	const BlackBorder& previous, bool& full) const
+{
+	full = false;
+	if (scan.unknown || image.width() < 16 || image.height() < 16) return scan;
+	const int width = int(image.width()), height = int(image.height());
+	constexpr int probes = 17;
+	constexpr int tolerance = 2;
+	constexpr int minBar = 3;
+	const bool noBars = scan.topSize == 0 && scan.bottomSize == 0 && scan.leftSize == 0 && scan.rightSize == 0;
+	if (noBars && (previous.unknown || previous == scan)) return scan;
+
+	bool open = noBars;
+	auto verify = [&](bool horizontal, bool far, int depth, int opposite, int locked) {
+		if (depth == 0 && locked == 0) return 0;
+		const int length = horizontal ? height : width;
+		const int first = horizontal ? scan.leftSize : scan.topSize;
+		const int last = (horizontal ? width - scan.rightSize : height - scan.bottomSize) - 1;
+		const int boundary = depth < minBar ? 0 : depth;
+		int hits = 0, early = 0, firstHit = probes, lastHit = -1;
+		for (int i = 0; i < probes; ++i)
+		{
+			const int along = first + (2 * i + 1) * (last - first) / (2 * probes);
+			auto peak = [&](int offset) {
+				const int at = far ? length - 1 - offset : offset;
+				const auto& pixel = horizontal ? image(along, at) : image(at, along);
+				return int(std::max({pixel.red, pixel.green, pixel.blue}));
+			};
+			// Check the outside, middle and inner lip of a candidate bar.
+			// Permit isolated logos, but never crop across a band of detail.
+			const int lip = boundary ? peak(boundary - tolerance - 1) : 0;
+			if (boundary && std::max({lip, peak(0), peak(boundary / 2)}) >= _blackborderThreshold)
+			{
+				++early;
+				continue;
+			}
+			for (int j = std::max(0, boundary - tolerance); j <= boundary + tolerance; ++j)
+			{
+				if (peak(j) < _blackborderThreshold) continue;
+				const int inside = peak(j + 1);
+				// A slow fade through the threshold has no distinct step.
+				if (inside < _blackborderThreshold) continue;
+				if (boundary && inside - peak(std::max(0, j - 2)) < std::min(6, _blackborderThreshold / 2)) break;
+				++hits;
+				firstHit = std::min(firstHit, i);
+				lastHit = i;
+				break;
+			}
+		}
+		// Reopening a confirmed bar in three frames requires at least 12/17
+		// bright lines. A single unpaired new bar also needs wider support.
+		if (hits < 12) open = false;
+		const bool unpaired = boundary && opposite < minBar;
+		if (early > 2 || hits < (unpaired ? 9 : 5) || lastHit - firstHit < probes / 2)
+			return locked;
+		if (boundary && locked && std::abs(locked - boundary) <= tolerance) return locked;
+		return boundary;
+	};
+
+	// Acquire opposing bars together. A dark half of a new 4:3 picture
+	// should not shift the whole map towards the brighter side.
+	auto pair = [&](bool horizontal, int a, int b, int oldA, int oldB) {
+		if (previous.unknown) oldA = oldB = 0;
+		const int first = verify(horizontal, false, a, b, oldA);
+		const int second = verify(horizontal, true, b, a, oldB);
+		if (!oldA && !oldB && a >= minBar && b >= minBar && (!first || !second))
+			return std::pair{0, 0};
+		return std::pair{first, second};
+	};
+	const auto [top, bottom] = pair(true, scan.topSize, scan.bottomSize, previous.effectiveTop(), previous.effectiveBottom());
+	const auto [left, right] = pair(false, scan.leftSize, scan.rightSize, previous.effectiveLeft(), previous.effectiveRight());
+	full = open;
+	return {false, std::min(top, bottom), std::min(left, right), top, bottom, left, right,
+		left && right && (scan.portrait || (previous.portrait && left == previous.leftSize && right == previous.rightSize))};
 }
 
 ///

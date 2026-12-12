@@ -318,11 +318,11 @@ $(document).ready(function() {
 		ctx.save();
 		ctx.font = '12px monospace';
 		ctx.textAlign = 'left';
-		const label = (line, y) => {
+		const label = (line, y, ink = '#fff') => {
 			const width = Math.min(canvas_width - 12, ctx.measureText(line).width + 16);
 			ctx.fillStyle = 'rgba(8,15,24,.88)';
 			ctx.fillRect(6, y, width, 21);
-			ctx.fillStyle = '#fff';
+			ctx.fillStyle = ink;
 			ctx.fillText(line, 14, y + 15, width - 16);
 		};
 		if (!map.width || !map.height || map.applied?.length !== 4 ||
@@ -380,8 +380,19 @@ $(document).ready(function() {
 				ctx.strokeRect(bx * sx, by * sy, w * sx, h * sy);
 			});
 		}
-		const base = probe?.y < .5 ? canvas_height - 72 : 6;
-		label(map.unicolor ? 'Whole frame' : (map.edgeFocus ? 'Edge focus · ' : '') + 'Crop (px)  T ' + top + '  B ' + bottom + '  L ' + left + '  R ' + right, base);
+		// The outline follows the crop driving the LEDs. Keep the raw
+		// reading in text so rejected detections never move the overlay.
+		const details = !map.unicolor && typeof map.enabled === 'boolean';
+		let base = probe?.y < .5 ? Math.max(6, canvas_height - (details ? 94 : 72)) : 6;
+		const prefix = map.edgeFocus ? 'Edge focus · ' : '';
+		const edges = ([t,b,l,r]) => 'T ' + t + '  B ' + b + '  L ' + l + '  R ' + r;
+		if (details) {
+			const scan = !map.enabled ? 'Disabled' : map.detected?.length === 4 ? edges(map.detected) : 'Uncertain';
+			const pending = map.pending > 0 ? ' · ' + map.pending + ' pending' : '';
+			label(prefix + 'Applied (px)  ' + edges(map.applied), base, '#2ce9d2');
+			base += 22;
+			label('Detected  ' + scan + pending, base);
+		} else label(map.unicolor ? 'Whole frame' : prefix + 'Crop (px)  ' + edges(map.applied), base);
 		if (probe && videoReady) {
 			// Read the displayed JPEG, never the overlay. Mapped LED values arrive independently.
 			const rgb = imageCanvasNodeCtx.getImageData(Math.floor(x * sx), Math.floor(y * sy), 1, 1).data;

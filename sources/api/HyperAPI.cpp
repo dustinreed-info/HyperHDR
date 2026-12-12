@@ -1224,7 +1224,7 @@ void HyperAPI::addPreviewGeometry(QJsonObject& result)
 	if (!_samplingPreview && !hasLiveVideo()) return;
 	QJsonObject map;
 	if (_hyperhdr && BaseAPI::isAdminAuthorized())
-		SAFE_CALL_0_RET(_hyperhdr.get(), samplingMap, QJsonObject, map);
+		SAFE_CALL_1_RET(_hyperhdr.get(), samplingMap, QJsonObject, map, bool, _samplingPreview);
 	if (_samplingPreview)
 		result["sampling"] = map;
 	else if (!map.isEmpty())

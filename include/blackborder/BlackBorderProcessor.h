@@ -43,6 +43,7 @@ namespace hyperhdr
 		bool updateBorder(const BlackBorder& newDetectedBorder);
 		using Clock = std::chrono::steady_clock;
 		Clock::time_point _holdCropUntil{};
+		unsigned _fullFrames = 0;
 		bool _enabled;
 		unsigned _unknownSwitchCnt;
 		unsigned _borderSwitchCnt;

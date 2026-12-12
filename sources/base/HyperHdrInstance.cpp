@@ -483,7 +483,7 @@ void HyperHdrInstance::snapshotPreview(PreviewFrame& frame, const QString& overl
 		meta["bufferFps"] = sample->data.value("bufferFps");
 	meta["sent"] = _ledDeviceWrapper->outputStats().value("sent");
 	if (overlay == "none") return;
-	const auto map = samplingMap();
+	const auto map = samplingMap(overlay == "sampling");
 	if (overlay == "sampling")
 		meta["sampling"] = map;
 	else if (!map.isEmpty())
@@ -520,12 +520,22 @@ QJsonObject HyperHdrInstance::rgbwPreview() const
 	return _ledDeviceWrapper ? _ledDeviceWrapper->rgbwPreview() : QJsonObject{};
 }
 
-QJsonObject HyperHdrInstance::samplingMap() const
+QJsonObject HyperHdrInstance::samplingMap(bool diagnostics) const
 {
 	constexpr uint32_t staleMs = 2000;
 	if (!_imageProcessor || !_receivedFrames || _framePriority != getCurrentPriority() || _arrivals.age() >= staleMs)
 		return {};
-	return _imageProcessor->samplingMap();
+	auto map = _imageProcessor->samplingMap();
+	// Raw scans vary even when sampling geometry is cached. Attach them
+	// on this frame, only for a viewer inspecting the sampling map.
+	if (diagnostics && !map.isEmpty() && !map.value("unicolor").toBool())
+	{
+		const auto crop = _imageProcessor->cropStats();
+		map["enabled"] = crop.value("enabled");
+		map["detected"] = crop.value("detected");
+		map["pending"] = crop.value("pending");
+	}
+	return map;
 }
 
 QJsonObject HyperHdrInstance::getAmbilight(QString poll)

@@ -50,6 +50,7 @@ namespace hyperhdr
 			static time_point now() { return current; }
 		};
 		Clock::time_point _holdCropUntil{};
+		unsigned _fullFrames = 0;
 		unsigned _unknownSwitchCnt = 600, _borderSwitchCnt = 15, _maxInconsistentCnt = 10, _blurRemoveCnt = 2;
 		std::string _detectionMode = "subtitle";
 		BlackBorderDetector detector{0.05};
@@ -92,11 +93,11 @@ void testTransitions()
 	run("dark scene", dark, 20, 27, 27);
 	run("one-edge wait", larger, 14, 27, 27);
 	run("one-edge expansion", larger, 1, 27, 11);
-	run("IMAX wait", full, 3, 27, 11);
+	run("IMAX wait", full, 2, 27, 11);
 	run("IMAX expansion", full, 1, 0, 0);
 	processor.reset();
 	run("pillarbox", classic, 40, 0, 0, 50, 50);
-	run("pillarbox wait", full, 3, 0, 0, 50, 50);
+	run("pillarbox wait", full, 2, 0, 0, 50, 50);
 	run("pillarbox expansion", full, 1, 0, 0);
 
 	Image<ColorRgb> portrait(384, 216), icons(384, 216), detail(384, 216);
@@ -112,7 +113,7 @@ void testTransitions()
 	run("portrait initial", portrait, 24, 0, 0, 133, 133);
 	run("overlay buttons", icons, 24, 0, 0, 133, 133);
 	run("portrait dark", dark, 20, 0, 0, 133, 133);
-	run("portrait wait", full, 3, 0, 0, 133, 133);
+	run("portrait wait", full, 2, 0, 0, 133, 133);
 	run("portrait expansion", full, 1, 0, 0);
 	processor.reset();
 	run("classic initial", classic, 25, 0, 0, 50, 50);
@@ -143,6 +144,91 @@ void testTransitions()
 	run("reset clears hold", full, 1, 0, 0);
 	for (int i = 0; i < 35; ++i) processor.process(bars);
 	run("new stream", bars, 1, 27, 27);
+
+	// At 640x360 a single black column used to become a three-pixel
+	// inward crop. Shadows over just the two lower scans could move all
+	// 165 zones even while the rest of that edge remained bright.
+	Image<ColorRgb> frame(640, 360);
+	auto picture = [&](int left, int right, int top = 0, int bottom = 0) {
+		frame.clear();
+		paint(frame, left, top, 640 - right, 360 - bottom, ColorRgb::WHITE);
+	};
+	processor.reset();
+	picture(0, 0);
+	run("full start", frame, 1, 0, 0);
+	for (int n : {1, 2, 1, 2}) {
+		picture(n, 0);
+		run("thin capture margin", frame, 30, 0, 0);
+	}
+	picture(0, 0);
+	for (int x : {63, 575}) paint(frame, x - 3, 292, x + 4, 360, ColorRgb::BLACK);
+	run("shadow on bottom probes", frame, 90, 0, 0);
+	++checks;
+	if (processor._detected.effectiveBottom() != 68) ++failures;
+	picture(0, 0);
+	for (int y : {90, 180, 270}) paint(frame, 0, y - 1, 55, y + 2, ColorRgb::BLACK);
+	run("shadow on side probes", frame, 60, 0, 0);
+	picture(0, 0);
+	for (uint8_t i = 0; i < 60; ++i) paint(frame, 0, 359-i, 640, 360-i, {i,i,i});
+	run("smooth dark ramp", frame, 45, 0, 0);
+
+	for (int i = 0; i < 30; ++i) {
+		picture(80, 80);
+		run("recurring isolated bar", frame, 1, 0, 0);
+		picture(0, 0);
+		run("interrupted bar", frame, 4, 0, 0);
+	}
+	run("clear pending", frame, 12, 0, 0);
+
+	// The two edges must be confirmed together for a new paired crop.
+	picture(80, 80);
+	paint(frame, 400, 0, 560, 360, ColorRgb::BLACK);
+	paint(frame, 400, 88, 560, 93, ColorRgb::WHITE);
+	run("uncertain right edge", frame, 40, 0, 0);
+	for (int i = 0; i < 14; ++i) {
+		picture(80 + i % 2, 80 - i % 2);
+		run("wait for 4:3", frame, 1, 0, 0);
+	}
+	picture(80, 80);
+	run("stable 4:3", frame, 1, 0, 0, 82, 82);
+	for (int n : {78, 79, 81, 82}) {
+		picture(n, n);
+		run("locked through edge noise", frame, 32, 0, 0, 82, 82);
+	}
+	paint(frame, 601, 175, 626, 185, ColorRgb::WHITE);
+	run("stationary side logo", frame, 48, 0, 0, 82, 82);
+	picture(0, 0);
+	run("two-frame flash", frame, 2, 0, 0, 82, 82);
+	picture(80, 80);
+	run("after flash", frame, 5, 0, 0, 82, 82);
+	picture(0, 0);
+	run("confirmed expansion wait", frame, 2, 0, 0, 82, 82);
+	run("confirmed expansion", frame, 1, 0, 0);
+
+	// An asymmetric initial estimate must be replaceable on the same axis.
+	processor.reset();
+	picture(80, 13);
+	run("asymmetric startup", frame, 20, 0, 0, 82, 15);
+	picture(80, 78);
+	run("wait for same-axis correction", frame, 14, 0, 0, 82, 15);
+	run("correct right edge", frame, 12, 0, 0, 82, 80);
+	processor.reset();
+	picture(0, 0, 18, 18);
+	run("shallow bars", frame, 1, 20, 20);
+	picture(0, 0, 42, 42);
+	run("deeper letterbox wait", frame, 14, 20, 20);
+	run("deeper letterbox", frame, 45, 44, 44);
+	picture(0, 0, 42, 0);
+	run("single edge wait", frame, 14, 44, 44);
+	run("single edge unlock", frame, 1, 44, 0);
+	processor.reset();
+	processor._blurRemoveCnt = 500;
+	picture(80, 80, 42, 42);
+	processor.process(frame);
+	const auto& applied = processor._currentBorder;
+	++checks;
+	if (applied.unknown || applied.leftSize + applied.rightSize >= 640 || applied.topSize + applied.bottomSize >= 360)
+		++failures;
 }
 
 // Keep the same active area and subtitle proportions at every capture size.
@@ -183,8 +269,37 @@ void testCaptureSizes()
 	}
 }
 
-int main()
+// Feed identical RGB24 reductions to this revision and a reference build.
+// Use a simulated capture clock so the fade hold is independent of host speed.
+int trace()
 {
+	constexpr unsigned width = 640, height = 360;
+	Image<ColorRgb> frame(width, height);
+	hyperhdr::BlackBorderProcessor processor;
+	processor.reset();
+	using Clock = hyperhdr::BlackBorderProcessor::Clock;
+	std::ios::sync_with_stdio(false);
+	std::cin.tie(nullptr);
+	auto print = [](const hyperhdr::BlackBorder& b) {
+		for (int n : {b.effectiveTop(), b.effectiveBottom(), b.effectiveLeft(), b.effectiveRight()})
+			std::cout << ' ' << (b.unknown ? -1 : n);
+	};
+	unsigned index = 0;
+	while (std::cin.read(reinterpret_cast<char*>(frame.rawMem()), width * height * 3))
+	{
+		Clock::current = Clock::time_point{} + std::chrono::microseconds(index * 1000000ULL / 60);
+		processor.process(frame);
+		std::cout << index++;
+		print(processor._detected);
+		print(processor._currentBorder);
+		std::cout << '\n';
+	}
+	return index && std::cin.eof() && !std::cin.gcount() ? 0 : 2;
+}
+
+int main(int argc, char** argv)
+{
+	if (argc == 2 && std::string(argv[1]) == "--trace") return trace();
 	testTransitions();
 	testCaptureSizes();
 	hyperhdr::BlackBorderDetector detector(0.05);
