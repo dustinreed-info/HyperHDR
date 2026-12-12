@@ -1152,6 +1152,7 @@
   "wledCustomBrightnessLevel": "Custom WLED brightness level",
   "wledUseDdp": "Use DDP protocol (port 4048)",
   "wledUseTimeout": "Use WLED realtime timeout when DDP stops",
+  "wledStabilizeNearBlack": "Reduce near-black flicker on 8-bit strips (RGBW64)",
   "wledDdp16bit": "Send 16-bit RGB48 or RGBW64 over DDP (requires compatible WLED fork)",
   "edt_conf_mqtt_heading_title": "MQTT client",
   "conf_network_mqtt_intro": "Registration of HyperHDR services with the MQTT broker.",

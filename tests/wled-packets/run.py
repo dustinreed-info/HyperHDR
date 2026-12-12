@@ -73,6 +73,7 @@ public:
     int result = 0;
     InfiniteColorEngineRgbw _infiniteColorEngineRgbw;
     float _ice_white_mixer_threshold = 0.20f;
+    bool _stabilizeNearBlack = false;
     float _ice_white_led_intensity = 1.8f;
     linalg::aliases::float3 _ice_white_temperatur{ 1.0f, 1.0f, 1.0f };
     LedString::ColorOrder _colorOrder = LedString::ColorOrder::ORDER_RGB;
@@ -138,6 +139,7 @@ int main() {
             require(offset == count);
         }
     }
+#ifndef V22_BASELINE
     // Verify DDP RGB, DDP RGBW, and WLED DRGBW/DNRGBW framing + sequence wraparound
     if constexpr (true) {
         for (bool useDdp : {false, true}) {
@@ -189,6 +191,7 @@ int main() {
             }
         }
     }
+#endif
     sender._useDdp = false;
     std::vector<ColorRgb> sk(166, ColorRgb(0,0,0));
     sender.setLedCount(165); sender.packetCount = 0;
@@ -197,6 +200,7 @@ int main() {
     require(sender.writeFiniteColors(sk) == -1);
     sender.result = 0; sender.packetCount = 0;
     require(sender.writeFiniteColors(sk) == 0 && sender.packets[0].size == 500);
+#ifndef V22_BASELINE
     std::vector<uint8_t> skRgbw(165 * 4, 0);
     sender._useDdp = true;
     for (unsigned count : {180u,181u,240u,241u,500u}) {
@@ -273,14 +277,24 @@ int main() {
         }
         require(byteOff == count * 8u);
     }
+    for (bool stabilize : {false, true}) {
+        sender._stabilizeNearBlack = stabilize;
+        sender.packetCount = 0;
+        sender.writeDdpRgbw64({linalg::aliases::float3{128, 129, 0} / 65535.f});
+        const auto* data = sender.packets[0].data.data() + 10;
+        require((data[0] * 256 + data[1]) == (stabilize ? 0 : 128));
+        require((data[2] * 256 + data[3]) == (stabilize ? 257 : 129));
+    }
     // Warm up _rgbw16Buffer before zero-allocation steady-state check
     sender.packetCount = 0;
     sender.writeDdpRgbw64(skFloat);
+#endif
     allocations = 0; tracking = true;
     for (unsigned i = 0; i < 1000; ++i) {
         sender.packetCount = 0;
         sender._useDdp = false;
         sender.writeFiniteColors(sk);
+#ifndef V22_BASELINE
         sender.packetCount = 0;
         sender._useDdp = true;
         sender.writeRawChannels(skRgbw.data(), 165, true);
@@ -288,6 +302,7 @@ int main() {
         sender.writeDdpRgb48(skFloat);
         sender.packetCount = 0;
         sender.writeDdpRgbw64(skFloat);
+#endif
     }
     tracking = false;
     std::cout << "{\"checks\":" << checks << ",\"steady166FrameAllocationsPer1000\":" << allocations << "}\n";
@@ -296,6 +311,8 @@ int main() {
 cpp = build / "actual-sender-model.cpp"
 cpp.write_text(harness)
 flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if args.sanitize else []
+if args.baseline:
+    flags.append("-DV22_BASELINE")
 command = ["g++", "-std=c++20", "-O2", "-I", str(root / "include"), "-I", str(root / "external" / "linalg"), *flags, str(cpp), "-o", str(build / "probe")]
 subprocess.run(command, check=True)
 result = json.loads(subprocess.check_output([str(build / "probe")], text=True))

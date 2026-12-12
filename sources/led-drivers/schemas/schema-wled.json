@@ -84,6 +84,20 @@
 			"default": false,
 			"propertyOrder": 7
 		},
+		"stabilizeNearBlack": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledStabilizeNearBlack",
+			"default": false,
+			"options": {
+				"dependencies": {
+					"useDdp": true,
+					"ddp16bit": true,
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 7.5
+		},
 		"ice_white_mixer_threshold": {
 			"type": "number",
 			"format": "stepper",

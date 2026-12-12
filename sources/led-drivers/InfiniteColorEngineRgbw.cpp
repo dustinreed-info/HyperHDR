@@ -184,6 +184,22 @@ void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infin
 	}
 }
 
+// An 8-bit strip can only approximate fractions of its first step by flashing
+// on and off. Round those pixels as a unit, retaining full 16-bit precision
+// even for dim secondary channels whenever any channel reaches one step.
+void InfiniteColorEngineRgbw::stabilizeNearBlack(std::vector<uint16_t>& output)
+{
+	constexpr uint16_t step = 65535 / 255;
+	for (size_t i = 0; i + 3 < output.size(); i += 4)
+	{
+		auto pixel = output.data() + i;
+		if (pixel[0] >= step || pixel[1] >= step || pixel[2] >= step || pixel[3] >= step)
+			continue;
+		for (unsigned channel = 0; channel < 4; ++channel)
+			pixel[channel] = pixel[channel] > step / 2 ? step : 0;
+	}
+}
+
 template<bool CustomWhiteTemp>
 byte4 InfiniteColorEngineRgbw::encodeRgbwFrame(const float3& rgbCalibrated, LEDState& state, const float motionThreshold, const float invRamp, const float whiteMixerThreshold255, const float whiteLedIntensity, const float3& whitePointRgb, const float3& invWhitePointRgb, LedString::ColorOrder colorOrder)
 {

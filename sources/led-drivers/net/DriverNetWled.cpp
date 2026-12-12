@@ -64,6 +64,7 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 		_ddp16bit = deviceConfig["ddp16bit"].toBool(false);
 		Debug(_log, "DDP 16-bit RGB : {:s}", (_ddp16bit) ? "true" : "false");
 
+		_stabilizeNearBlack = deviceConfig["stabilizeNearBlack"].toBool(false);
 		_enable_ice_rgbw = deviceConfig["enable_ice_rgbw"].toBool(false);
 		_ice_white_mixer_threshold = static_cast<float>(deviceConfig["ice_white_mixer_threshold"].toDouble(0.0));
 		_ice_white_led_intensity = static_cast<float>(deviceConfig["ice_white_led_intensity"].toDouble(1.8));
@@ -427,6 +428,8 @@ int DriverNetWled::writeDdpRgbw64(const std::vector<linalg::aliases::float3>& co
 	const std::size_t totalBytes = ledCount * bytesPerLed;
 
 	_infiniteColorEngineRgbw.renderRgbwFrame16(colors, _ice_white_mixer_threshold, _ice_white_led_intensity, _ice_white_temperatur, _rgbw16Buffer, _colorOrder);
+	if (_stabilizeNearBlack)
+		InfiniteColorEngineRgbw::stabilizeNearBlack(_rgbw16Buffer);
 
 	_ddpSequenceNum = (_ddpSequenceNum % 0x0F) + 1;
 
