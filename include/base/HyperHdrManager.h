@@ -67,7 +67,7 @@ public slots:
 	bool stopInstance(quint8 inst);
 
 	QJsonObject getAverageColor(quint8 index);
-	QJsonObject getAmbilight(quint8 index);
+	QJsonObject getAmbilight(quint8 index, QString poll);
 
 	void toggleStateAllInstances(bool pause = false);
 

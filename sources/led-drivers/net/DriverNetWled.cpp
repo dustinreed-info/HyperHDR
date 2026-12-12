@@ -147,6 +147,10 @@ QJsonObject DriverNetWled::outputStats() const
 	QJsonObject stats{{"sent", double(sent)}, {"errors", double(_errors.load())},
 		{"gaps", double(_submissions.gaps())}, {"lastGap", double(_submissions.lastGap())},
 		{"longestGap", double(_submissions.longestGap())}};
+	if (const auto peak = _submissions.recentPeak(); peak.gap) {
+		stats["peak"] = double(peak.gap);
+		stats["peakAge"] = double(peak.age);
+	}
 	if (sent) stats["age"] = double(_submissions.age());
 	return stats;
 }

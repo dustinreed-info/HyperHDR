@@ -180,6 +180,8 @@ int FlatBuffersParser::decodeIncomingFlatbuffersFrame(void* builder, const uint8
 			image.captureLastWaitMs = flatImage->capture_last_wait_ms();
 			image.captureGaps = flatImage->capture_gaps();
 			image.captureLastGapMs = flatImage->capture_last_gap_ms();
+			image.capturePeakMs = flatImage->capture_peak_ms();
+			image.capturePeakAgeMs = flatImage->capture_peak_age_ms();
 
 			const void* rawFlatImage;
 			if ((rawFlatImage = flatImage->data_as_RawImage()) != nullptr)

@@ -69,7 +69,7 @@ public:
 public slots:
 	bool clear(int priority, bool forceClearAll = false);
 	QJsonObject getAverageColor();
-	QJsonObject getAmbilight();
+	QJsonObject getAmbilight(QString poll);
 	bool hasPriority(int priority);
 	hyperhdr::Components getComponentForPriority(int priority);
 	hyperhdr::Components getCurrentPriorityActiveComponent();
@@ -139,14 +139,16 @@ private:
 	struct CaptureSample { QJsonObject data; QElapsedTimer age; };
 	QMap<int, CaptureSample> _captureSamples;
 	FrameIntervals _arrivals;
-	QElapsedTimer _controllerPoll, _controllerAge;
+	QElapsedTimer _controllerPoll, _controllerAge, _controllerLegacy;
+	int _controllerCacheAge = 0;
 	int _framePriority = -1;
 	quint32 _receivedFrames = 0, _processedFrames = 0;
 	QNetworkAccessManager* _diagnosticsNetwork = nullptr;
 	QString _controllerHost;
 	QJsonObject _controllerSample;
 	bool _controllerBusy = false;
-	void pollController(const QString& host);
+	bool _pollPending = false;
+	void pollController(const QString& host, const QString& poll);
 
 	const quint8	_instIndex;
 	QTime			_bootEffect;

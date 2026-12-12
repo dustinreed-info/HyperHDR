@@ -234,12 +234,12 @@ void HyperHdrManager::updateAdjustments(const QJsonObject& config)
 		QUEUE_CALL_1(instance.get(), updateAdjustments, QJsonObject, config);
 }
 
-QJsonObject HyperHdrManager::getAmbilight(quint8 index)
+QJsonObject HyperHdrManager::getAmbilight(quint8 index, QString poll)
 {
 	auto* instance = _runningInstances.value(index).get();
 	QJsonObject result;
 	if (instance) {
-		SAFE_CALL_0_RET(instance, getAmbilight, QJsonObject, result);
+		SAFE_CALL_1_RET(instance, getAmbilight, QJsonObject, result, QString, poll);
 	}
 	return result;
 }

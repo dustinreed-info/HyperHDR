@@ -21,6 +21,7 @@ public:
 		_gaps = 0;
 		_lastGap = 0;
 		_longestGap = 0;
+		for (auto& peak : _peaks) peak = 0;
 	}
 
 	void record(uint32_t time = now())
@@ -34,7 +35,27 @@ public:
 		if (gap <= 50) return;
 		_lastGap = gap;
 		if (gap > _longestGap) _longestGap = gap;
+		// Publish timestamp and duration together for the diagnostics thread.
+		auto& slot = _peaks[(time / 1000) % 4];
+		const auto previous = slot.load();
+		if (uint32_t(previous >> 32) / 1000 != time / 1000 || gap >= uint32_t(previous))
+			slot = (uint64_t(time) << 32) | gap;
 		++_gaps;
+	}
+
+	struct Peak { uint32_t gap = 0, age = 0; };
+
+	Peak recentPeak(uint32_t time = now()) const
+	{
+		Peak best;
+		for (const auto& slot : _peaks) {
+			const auto value = slot.load();
+			const uint32_t age = time - uint32_t(value >> 32);
+			const uint32_t gap = uint32_t(value);
+			if (age < 3000 && (gap > best.gap || (gap == best.gap && age < best.age)))
+				best = {gap, age};
+		}
+		return best;
 	}
 
 	uint32_t age() const { const auto last = _last.load(); return now() - last; }
@@ -44,5 +65,6 @@ public:
 
 private:
 	bool _started = false;
+	std::atomic<uint64_t> _peaks[4]{};
 	std::atomic<uint32_t> _last{0}, _gaps{0}, _lastGap{0}, _longestGap{0};
 };

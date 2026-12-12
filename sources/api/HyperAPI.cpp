@@ -599,7 +599,8 @@ void HyperAPI::handleCurrentStateCommand(const QJsonObject& message, const QStri
 	if (subc == "ambilight")
 	{
 		QJsonObject result;
-		SAFE_CALL_1_RET(_instanceManager.get(), getAmbilight, QJsonObject, result, quint8, quint8(instance));
+		const QString poll = message["poll"].toString("auto");
+		SAFE_CALL_2_RET(_instanceManager.get(), getAmbilight, QJsonObject, result, quint8, quint8(instance), QString, poll);
 		if (result.isEmpty()) sendErrorReply("Instance unavailable", command + "-" + subc, tan);
 		else sendSuccessDataReply(QJsonDocument(result), command + "-" + subc, tan);
 	}

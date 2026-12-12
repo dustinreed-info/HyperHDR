@@ -211,6 +211,10 @@ void FlatBuffersServerConnection::readyRead()
 						sample["lastWait"] = double(flatImage.captureLastWaitMs);
 						sample["gaps"] = double(flatImage.captureGaps);
 						sample["lastGap"] = double(flatImage.captureLastGapMs);
+						if (flatImage.capturePeakMs) {
+							sample["peak"] = double(flatImage.capturePeakMs);
+							sample["peakAge"] = double(flatImage.capturePeakAgeMs);
+						}
 					}
 					emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, sample);
 				}

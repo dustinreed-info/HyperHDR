@@ -58,6 +58,7 @@ namespace FlatBuffersParser
 		uint8_t captureSource;
 		uint32_t captureFpsMilli, captureRestarts, captureErrors;
 		uint32_t captureSession, captureSkipped, captureWaits, captureLastWaitMs, captureGaps, captureLastGapMs;
+		uint32_t capturePeakMs, capturePeakAgeMs;
 	};
 
 

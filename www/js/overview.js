@@ -467,6 +467,11 @@ $(document).ready(function ()
 	const download = panel.querySelector('[data-export]');
 	const eventList = panel.querySelector('[data-events]');
 	const summary = panel.querySelector('[data-history]');
+	const range = panel.querySelector('[data-window]');
+	const table = panel.querySelector('[data-timing]');
+	const freshness = panel.querySelector('[data-freshness]');
+	const labels = {capture:'PicCap', input:'HyperHDR input', output:'DDP output',
+		callback:'WLED arrival', locked:'After lock', present:'Presentation'};
 	const numeric = n => Number.isFinite(n) ? n : null;
 	let historyInstance, firstQuery;
 
@@ -476,13 +481,32 @@ $(document).ready(function ()
 		firstQuery = null;
 		download.disabled = true;
 		eventList.replaceChildren();
+		table.replaceChildren();
+		freshness.textContent = '';
 		summary.textContent = 'Collecting while open';
 		for (const line of panel.querySelectorAll('[data-line]')) line.removeAttribute('d');
 	}
 
+	// Recompute maxima from retained samples so a single busy second cannot
+	// evict a long interruption from the shorter, human-readable event list.
+	function selected() {
+		const windowSeconds = Number(range.value);
+		const to = samples.length ? samples[samples.length - 1].time : Date.now();
+		const from = to - windowSeconds * 1000;
+		const visible = samples.filter(s => s.time > from);
+		const worst = {};
+		for (const s of visible) {
+			for (const [key, peak] of Object.entries(s.peaks)) {
+				if (peak.time > from && (!worst[key] || peak.ms > worst[key].ms)) worst[key] = peak;
+			}
+		}
+		return {windowSeconds, from, to, worst, samples:visible, events:events.filter(e => e.time > from)};
+	}
+
+	range.addEventListener('change', drawHistory);
 	// Export only local labels, timestamps and numbers. Never serialize raw API replies.
 	download.addEventListener('click', () => {
-		const blob = new Blob([JSON.stringify({samples, events}, null, 2)], {type:'application/json'});
+		const blob = new Blob([JSON.stringify(selected(), null, 2)], {type:'application/json'});
 		const link = document.createElement('a');
 		link.href = URL.createObjectURL(blob);
 		link.download = 'ambilight-diagnostics.json';
@@ -491,24 +515,44 @@ $(document).ready(function ()
 	});
 
 	function drawHistory() {
-		download.disabled = !samples.length;
+		const {samples:visible, events:recent, worst, windowSeconds} = selected();
+		download.disabled = !visible.length;
+		const latest = visible[visible.length - 1];
+		const rowsByStage = Object.entries(labels).map(([key, name]) => {
+			const peak = worst[key], timing = latest?.timing[key];
+			const row = document.createElement('tr');
+			for (const text of [name, peak ? peak.ms + ' ms' : '–',
+				peak ? new Date(peak.time).toLocaleTimeString() : '–',
+				number(timing?.p95), number(timing?.p99), number(timing?.max)]) {
+				const cell = document.createElement('td');
+				cell.textContent = text;
+				row.append(cell);
+			}
+			return row;
+		});
+		table.replaceChildren(...rowsByStage);
+		freshness.textContent = !latest || latest.queryAge === null ? 'Controller timing unavailable'
+			: latest.queryAge > 3000 ? 'Stale status · last reply ' + number(latest.queryAge) + ' ms ago'
+			: latest.timing.callback ? number(latest.bursts) + ' bursts after pauses · ' + number(latest.waitMax) + ' ms longest guard wait'
+			: 'Controller timing unavailable';
 		const lines = panel.querySelectorAll('[data-line]');
 		let top = 60;
-		for (const sample of samples)
+		for (const sample of visible)
 			for (const line of lines) top = Math.max(top, sample[line.dataset.line] || 0);
 		top = Math.ceil(top / 10) * 10;
 		for (const line of lines) {
 			let path = '', move = true;
-			samples.forEach((sample, n) => {
+			visible.forEach((sample, n) => {
+				if (n && sample.time - visible[n-1].time > 3500) move = true;
 				const value = sample[line.dataset.line];
 				if (value === null) { move = true; return; }
-				path += (move ? 'M' : 'L') + (480 - 4 * (samples.length - 1 - n)) + ' ' + (53 - 52 * value / top).toFixed(1);
+				path += (move ? 'M' : 'L') + (480 - 480 * (latest.time - sample.time) / (windowSeconds * 1000)).toFixed(1) + ' ' + (53 - 52 * value / top).toFixed(1);
 				move = false;
 			});
 			line.setAttribute('d', path);
 		}
-		summary.textContent = samples.length + ' / 120 samples · 0–' + top + '/s · ' + events.length + ' events';
-		const rows = events.slice().reverse().map(event => {
+		summary.textContent = visible.length + ' samples · 0–' + top + '/s · ' + recent.length + ' events';
+		const rows = recent.reverse().map(event => {
 			const row = document.createElement('li');
 			const duration = event.ms === null ? '' : ' · ' + event.ms + ' ms';
 			row.textContent = new Date(event.time).toLocaleTimeString() + ' · ' + event.stage + ' · ' +
@@ -522,7 +566,27 @@ $(document).ready(function ()
 		const time = Date.now();
 		const {capture:c, input:i, output:o, controller:w} = data;
 		const fresh = w && w.sampleAge <= 3000;
-		samples.push({time, ...rates, captureFps:numeric(c?.fps), inputAge:numeric(i?.age),
+		const peaks = {}, timing = {};
+		function peak(key, source, delay = 0) {
+			if (source?.peak > 50 && Number.isFinite(source.peak) && Number.isFinite(source.peakAge) &&
+				source.peakAge >= 0 && Number.isFinite(delay) && delay >= 0)
+				peaks[key] = {ms:source.peak, time:time - Math.round(source.peakAge + delay)};
+		}
+		if (c?.age <= 3000) peak('capture', c, c.age);
+		peak('input', i);
+		peak('output', o);
+		if (fresh) {
+			for (const key of ['callback','locked','present']) {
+				const stage = w[key];
+				if (!stage) continue;
+				peak(key, stage, w.sampleAge);
+				timing[key] = {};
+				for (const name of ['n','p95','p99','max','over250','over1000'])
+					timing[key][name] = numeric(stage[name]);
+			}
+		}
+		samples.push({time, ...rates, peaks, timing, bursts:fresh ? numeric(w.bursts) : null,
+			waitMax:fresh ? numeric(w.waitMax) : null, captureFps:c?.age <= 3000 ? numeric(c.fps) : null, inputAge:numeric(i?.age),
 			outputAge:numeric(o?.age), pushAge:fresh ? numeric(w.age) : null, queryAge:numeric(w?.sampleAge)});
 		if (samples.length > 120) samples.shift();
 
@@ -555,24 +619,26 @@ $(document).ready(function ()
 
 		// Stale status replies give no evidence of a UDP interruption.
 		if (firstQuery === null) firstQuery = now;
-		if (data.configured) stage('Status query', null, null, w?.sampleAge ?? Math.round(now - firstQuery), 3000, 'No fresh reply');
 		const prev = last?.data;
+		const reboot = fresh && (w.uptime < prev?.controller?.uptime || w.rx < prev?.controller?.rx);
 		const sameInput = prev && data.priority === prev.priority;
 		const restart = c?.session && prev?.capture?.session && c.session !== prev.capture.session;
 		for (const [label, open] of pending) {
 			if ((['PicCap','HyperHDR input'].includes(label) && (!sameInput || restart)) ||
 				(['WLED','Status query'].includes(label) && !data.configured) ||
-				(label === 'WLED' && w?.uptime < prev?.controller?.uptime)) {
+				(['WLED','Status query'].includes(label) && reboot)) {
 				open.state = 'recovery unknown';
 				pending.delete(label);
 			}
 		}
+		if (reboot) add('WLED', 'Controller restarted or counters reset', 1, null, 'observed');
+		if (data.configured) stage('Status query', null, null, w?.sampleAge ?? Math.round(now - firstQuery), 3000, 'No fresh reply');
 		if (restart) add('PicCap', 'New capture session', 1, null, 'observed');
 		if (c) stage('PicCap', c, sameInput && !restart ? prev.capture : null, c.age, 3000, 'No capture report',
 			{waits:'Capture wait', skipped:'Skipped before registration', errors:'Send failed', restarts:'Backend restart'});
 		if (i) stage('HyperHDR input', i, sameInput && !restart ? prev.input : null, i.age, 250, 'No arrival · cause unknown');
 		if (o) stage('DDP output', o, prev?.output, o.age, 250, 'No submission · cause unknown', {errors:'Local send failed'});
-		if (fresh) stage('WLED', w, w.uptime >= prev?.controller?.uptime ? prev.controller : null, w.age, 250,
+		if (fresh) stage('WLED', w, reboot ? null : prev?.controller, w.age, 250,
 			'No PUSH · cause unknown', {drop:'Sequence rejected', lockMiss:'Lock timeout', discard:'Staging discard'});
 		drawHistory();
 	}

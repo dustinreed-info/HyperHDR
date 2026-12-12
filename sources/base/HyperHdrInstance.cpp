@@ -374,15 +374,36 @@ void HyperHdrInstance::setSmoothing(int time)
 
 // A snapshot never waits for the controller. Multiple dashboards share a
 // single bounded request to the configured REST endpoint for this instance.
-void HyperHdrInstance::pollController(const QString& host)
+void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 {
 	if (host != _controllerHost) {
 		_controllerHost = host;
 		_controllerPoll.invalidate();
+		_controllerLegacy.invalidate();
+		_pollPending = false;
 		_controllerAge.invalidate();
 		_controllerSample = {};
 	}
-	if (host.isEmpty() || _controllerBusy || (_controllerPoll.isValid() && _controllerPoll.elapsed() < 950)) return;
+	if (poll == "off" || host.isEmpty()) {
+		_pollPending = false;
+		return;
+	}
+	if (_controllerBusy) return;
+	// The browser's one-second timer can arrive a little early. Coalesce
+	// near-deadline requests instead of leaving the next sample one poll old.
+	const qint64 remaining = _controllerPoll.isValid() ? 950 - _controllerPoll.elapsed() : 0;
+	if (remaining > 0) {
+		if (!_pollPending && remaining <= 250) {
+			_pollPending = true;
+			QTimer::singleShot(int(remaining) + 1, Qt::PreciseTimer, this, [this, host, poll]() {
+				if (!_pollPending || _controllerHost != host) return;
+				_pollPending = false;
+				pollController(host, poll);
+			});
+		}
+		return;
+	}
+	_pollPending = false;
 	const auto parts = host.split(':');
 	const int port = parts.size() == 2 ? parts[1].toInt() : 80;
 	if (parts.size() > 2 || port < 1 || port > 65535) return;
@@ -390,7 +411,10 @@ void HyperHdrInstance::pollController(const QString& host)
 	url.setScheme("http");
 	url.setHost(parts.first());
 	url.setPort(port);
-	url.setPath("/json/info");
+	// Older controllers reject /json/ddp. Use the next scheduled poll for
+	// fallback so multiple clients cannot exceed the same request limit.
+	const bool compact = poll != "info" && (!_controllerLegacy.isValid() || _controllerLegacy.elapsed() >= 60000);
+	url.setPath(compact ? "/json/ddp" : "/json/info");
 	if (!url.isValid() || url.host().isEmpty()) return;
 	if (!_diagnosticsNetwork) _diagnosticsNetwork = new QNetworkAccessManager(this);
 	QNetworkRequest request(url);
@@ -400,20 +424,37 @@ void HyperHdrInstance::pollController(const QString& host)
 	auto* reply = _diagnosticsNetwork->get(request);
 	reply->setReadBufferSize(32769);
 	QTimer::singleShot(800, reply, [reply]() { if (reply->isRunning()) reply->abort(); });
-	connect(reply, &QNetworkReply::finished, this, [this, reply, host]() {
+	connect(reply, &QNetworkReply::finished, this, [this, reply, host, compact]() {
 		_controllerBusy = false;
 		reply->deleteLater();
-		if (_controllerHost != host || reply->error() != QNetworkReply::NoError ||
-			reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 || reply->bytesAvailable() > 32768) return;
+		if (_controllerHost != host) return;
+		const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		if (compact && (code == 404 || code == 501)) _controllerLegacy.start();
+		if (reply->error() != QNetworkReply::NoError || code != 200 || reply->bytesAvailable() > 32768) return;
 		const auto info = QJsonDocument::fromJson(reply->readAll()).object();
-		if (!info["leds"].isObject() || !info["uptime"].isDouble()) return;
+		if (!info["leds"].isObject() || !info["uptime"].isDouble() || (compact && !info["cacheAge"].isDouble())) {
+			if (compact) _controllerLegacy.start();
+			return;
+		}
+		if (compact) _controllerLegacy.invalidate();
+		const int cacheAge = compact ? info["cacheAge"].toInt(-1) : 0;
+		if (cacheAge < 0 || cacheAge > 3000) return;
+		_controllerCacheAge = cacheAge;
 		const auto ddp = info["ddp"].toObject();
-		_controllerSample = {{"uptime", info["uptime"]}, {"active", info["lm"].toString() == "DDP" && info["live"].toBool()}};
+		_controllerSample = {{"compact", compact}, {"uptime", info["uptime"]}, {"active", info["lm"].toString() == "DDP" && info["live"].toBool()}};
 		const auto fps = info["leds"].toObject().value("fps");
 		if (fps.isDouble()) _controllerSample["fps"] = fps;
 		for (const auto* key : {"rx", "drop", "maxgap", "push", "age", "lockMiss", "discard", "gaps", "lastGap",
-			"longestGap", "recent50", "recent250", "recent1000"})
+			"longestGap", "recent50", "recent250", "recent1000", "bursts", "waitMax", "entryMiss"})
 			if (ddp[key].isDouble()) _controllerSample[key] = ddp[key];
+		for (const auto* stage : {"callback", "locked", "present"}) {
+			const auto raw = ddp[stage].toObject();
+			QJsonObject timing;
+			for (const auto* key : {"n", "p95", "p99", "max", "maxAge", "peak", "peakAge", "over250", "over1000"})
+				if (raw[key].isDouble() && raw[key].toDouble() >= 0 && raw[key].toDouble() <= UINT32_MAX)
+					timing[key] = raw[key];
+			if (!timing.isEmpty()) _controllerSample[stage] = timing;
+		}
 		if (ddp["fallback"].isBool()) _controllerSample["fallback"] = ddp["fallback"];
 		const auto format = ddp["format"].toString();
 		if (format == "RGB24" || format == "RGBW32" || format == "RGB48" || format == "RGBW64")
@@ -422,14 +463,19 @@ void HyperHdrInstance::pollController(const QString& host)
 	});
 }
 
-QJsonObject HyperHdrInstance::getAmbilight()
+QJsonObject HyperHdrInstance::getAmbilight(QString poll)
 {
 	const int priority = getCurrentPriority();
 	QJsonObject result{{"instance", int(_instIndex)}, {"priority", priority}};
 	if (_framePriority == priority && _receivedFrames) {
-		result["input"] = QJsonObject{{"received", double(_receivedFrames)}, {"processed", double(_processedFrames)},
+		QJsonObject input{{"received", double(_receivedFrames)}, {"processed", double(_processedFrames)},
 			{"age", double(_arrivals.age())}, {"gaps", double(_arrivals.gaps())},
 			{"lastGap", double(_arrivals.lastGap())}, {"longestGap", double(_arrivals.longestGap())}};
+		if (const auto peak = _arrivals.recentPeak(); peak.gap) {
+			input["peak"] = double(peak.gap);
+			input["peakAge"] = double(peak.age);
+		}
+		result["input"] = input;
 		result["crop"] = _imageProcessor->cropStats();
 		auto sample = _captureSamples.constFind(priority);
 		if (sample != _captureSamples.cend() && getCurrentPriorityActiveComponent() == hyperhdr::COMP_FLATBUFSERVER) {
@@ -441,12 +487,12 @@ QJsonObject HyperHdrInstance::getAmbilight()
 	const auto device = getSetting(settings::type::DEVICE).object();
 	const bool wled = device["type"].toString().toLower() == "wled";
 	const QString host = wled ? device["host"].toString().trimmed() : QString{};
-	pollController(host);
+	pollController(host, poll);
 	result["configured"] = !host.isEmpty();
 	if (!host.isEmpty() && device["useDdp"].toBool()) result["output"] = _ledDeviceWrapper->outputStats();
 	if (_controllerAge.isValid()) {
 		auto controller = _controllerSample;
-		controller["sampleAge"] = double(_controllerAge.elapsed());
+		controller["sampleAge"] = double(_controllerAge.elapsed() + _controllerCacheAge);
 		result["controller"] = controller;
 	}
 	return result;

@@ -118,6 +118,12 @@ int main() {
     intervals.reset();
     intervals.record(777);
     require(intervals.gaps() == 0 && intervals.lastGap() == 0);
+    intervals.record(3277);
+    intervals.record(3343);
+    require(intervals.lastGap() == 66 && intervals.recentPeak(3900).gap == 2500);
+    require(intervals.recentPeak(3900).age == 623 && intervals.recentPeak(6500).gap == 0);
+    intervals.reset();
+    require(intervals.recentPeak(3900).gap == 0);
     DriverNetWled sender;
     for (unsigned count : {1u, 9u, 165u, 166u, 489u, 490u, 491u, 978u, 979u, 2000u, 65535u}) {
         for (unsigned black : {0u, 1u}) {
