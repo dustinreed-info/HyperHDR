@@ -143,7 +143,12 @@ QString DriverNetWled::getOnOffRequest(bool isOn) const
 
 QJsonObject DriverNetWled::outputStats() const
 {
-	return {{"sent", double(_sent.load())}, {"errors", double(_errors.load())}};
+	const auto sent = _sent.load();
+	QJsonObject stats{{"sent", double(sent)}, {"errors", double(_errors.load())},
+		{"gaps", double(_submissions.gaps())}, {"lastGap", double(_submissions.lastGap())},
+		{"longestGap", double(_submissions.longestGap())}};
+	if (sent) stats["age"] = double(_submissions.age());
+	return stats;
 }
 
 bool DriverNetWled::powerOn()
@@ -311,7 +316,7 @@ int DriverNetWled::writeRawChannels(const uint8_t* data, std::size_t ledCount, b
 
 			lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
 			if (lastRc < 0) { ++_errors; return lastRc; }
-			if (isLast) ++_sent;
+			if (isLast) { _submissions.record(); ++_sent; }
 			start += chunkBytes;
 			byteOffset += static_cast<uint32_t>(chunkBytes);
 		}
@@ -401,7 +406,7 @@ int DriverNetWled::writeDdpRgb48(const std::vector<linalg::aliases::float3>& col
 
 		lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
 		if (lastRc < 0) { ++_errors; return lastRc; }
-		if (isLast) ++_sent;
+		if (isLast) { _submissions.record(); ++_sent; }
 		ledOffset += chunkLeds;
 	}
 
@@ -452,7 +457,7 @@ int DriverNetWled::writeDdpRgbw64(const std::vector<linalg::aliases::float3>& co
 
 		lastRc = writeBytes(static_cast<unsigned>(ddpHeader + chunkBytes), _udpPacket.data());
 		if (lastRc < 0) { ++_errors; return lastRc; }
-		if (isLast) ++_sent;
+		if (isLast) { _submissions.record(); ++_sent; }
 		ledOffset += chunkLeds;
 	}
 

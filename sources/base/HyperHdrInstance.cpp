@@ -408,10 +408,16 @@ void HyperHdrInstance::pollController(const QString& host)
 		const auto info = QJsonDocument::fromJson(reply->readAll()).object();
 		if (!info["leds"].isObject() || !info["uptime"].isDouble()) return;
 		const auto ddp = info["ddp"].toObject();
-		_controllerSample = {{"uptime", info["uptime"]}, {"active", info["lm"].toString() == "DDP" && info["live"].toBool()},
-			{"fps", info["leds"].toObject()["fps"]}};
-		for (const auto* key : {"rx", "drop", "maxgap", "push", "age", "format", "fallback"})
-			if (ddp.contains(key)) _controllerSample[key] = ddp[key];
+		_controllerSample = {{"uptime", info["uptime"]}, {"active", info["lm"].toString() == "DDP" && info["live"].toBool()}};
+		const auto fps = info["leds"].toObject().value("fps");
+		if (fps.isDouble()) _controllerSample["fps"] = fps;
+		for (const auto* key : {"rx", "drop", "maxgap", "push", "age", "lockMiss", "discard", "gaps", "lastGap",
+			"longestGap", "recent50", "recent250", "recent1000"})
+			if (ddp[key].isDouble()) _controllerSample[key] = ddp[key];
+		if (ddp["fallback"].isBool()) _controllerSample["fallback"] = ddp["fallback"];
+		const auto format = ddp["format"].toString();
+		if (format == "RGB24" || format == "RGBW32" || format == "RGB48" || format == "RGBW64")
+			_controllerSample["format"] = format;
 		_controllerAge.start();
 	});
 }
@@ -420,9 +426,10 @@ QJsonObject HyperHdrInstance::getAmbilight()
 {
 	const int priority = getCurrentPriority();
 	QJsonObject result{{"instance", int(_instIndex)}, {"priority", priority}};
-	if (_framePriority == priority && _frameAge.isValid()) {
+	if (_framePriority == priority && _receivedFrames) {
 		result["input"] = QJsonObject{{"received", double(_receivedFrames)}, {"processed", double(_processedFrames)},
-			{"age", double(_frameAge.elapsed())}};
+			{"age", double(_arrivals.age())}, {"gaps", double(_arrivals.gaps())},
+			{"lastGap", double(_arrivals.lastGap())}, {"longestGap", double(_arrivals.longestGap())}};
 		result["crop"] = _imageProcessor->cropStats();
 		auto sample = _captureSamples.constFind(priority);
 		if (sample != _captureSamples.cend() && getCurrentPriorityActiveComponent() == hyperhdr::COMP_FLATBUFSERVER) {
@@ -603,10 +610,11 @@ void HyperHdrInstance::setInputImage(int priority, const Image<ColorRgb>& image,
 				if (_framePriority != priority) {
 					_framePriority = priority;
 					_receivedFrames = _processedFrames = 0;
+					_arrivals.reset();
 					_imageProcessor->resetInput();
 				}
 				++_receivedFrames;
-				_frameAge.start();
+				_arrivals.record();
 				_imageProcessor->processFrame(colors, image);
 				if (!colors.empty()) ++_processedFrames;
 

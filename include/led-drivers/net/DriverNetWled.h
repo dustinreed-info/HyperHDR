@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <utils/FrameIntervals.h>
 
 #include <led-drivers/LedDevice.h>
 #include <led-drivers/InfiniteColorEngineRgbw.h>
@@ -38,6 +39,7 @@ private:
 	int		_warlsStreamPort;
 	bool	_useDdp;
 	bool _useWledTimeout = false;
+	FrameIntervals _submissions;
 	std::atomic<uint32_t> _sent{0}, _errors{0};
 	QJsonObject outputStats() const override;
 	bool	_ddp16bit;

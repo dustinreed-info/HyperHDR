@@ -44,6 +44,7 @@ harness = r'''
 #include <new>
 #include <linalg.h>
 #include <image/ColorRgb.h>
+#include <utils/FrameIntervals.h>
 static bool tracking = false;
 static std::size_t allocations = 0;
 void* operator new(std::size_t size) {
@@ -77,6 +78,7 @@ using namespace linalg::aliases;
 class DriverNetWled {
 public:
     unsigned _ledCount = 0, _ledRGBCount = 0, packetCount = 0;
+    FrameIntervals _submissions;
     unsigned _sent = 0, _errors = 0;
     bool _useDdp = false;
     uint8_t _ddpSequenceNum = 0;
@@ -106,6 +108,16 @@ static unsigned checks = 0;
 static void require(bool okay) { ++checks; if (!okay) std::abort(); }
 int main() {
     static_assert(sizeof(ColorRgb) == 3);
+    FrameIntervals intervals;
+    intervals.record(UINT32_MAX - 20);
+    intervals.record(29);
+    require(intervals.gaps() == 0);
+    intervals.record(280);
+    intervals.record(340);
+    require(intervals.gaps() == 2 && intervals.lastGap() == 60 && intervals.longestGap() == 251);
+    intervals.reset();
+    intervals.record(777);
+    require(intervals.gaps() == 0 && intervals.lastGap() == 0);
     DriverNetWled sender;
     for (unsigned count : {1u, 9u, 165u, 166u, 489u, 490u, 491u, 978u, 979u, 2000u, 65535u}) {
         for (unsigned black : {0u, 1u}) {

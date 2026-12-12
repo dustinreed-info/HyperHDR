@@ -24,6 +24,7 @@
 #include <base/LedString.h>
 #include <effects/EffectDefinition.h>
 #include <QElapsedTimer>
+#include <utils/FrameIntervals.h>
 #include <QMap>
 class QNetworkAccessManager;
 #include <effects/ActiveEffectDefinition.h>
@@ -137,7 +138,8 @@ private:
 
 	struct CaptureSample { QJsonObject data; QElapsedTimer age; };
 	QMap<int, CaptureSample> _captureSamples;
-	QElapsedTimer _frameAge, _controllerPoll, _controllerAge;
+	FrameIntervals _arrivals;
+	QElapsedTimer _controllerPoll, _controllerAge;
 	int _framePriority = -1;
 	quint32 _receivedFrames = 0, _processedFrames = 0;
 	QNetworkAccessManager* _diagnosticsNetwork = nullptr;

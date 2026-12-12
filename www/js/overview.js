@@ -458,10 +458,132 @@ $(document).ready(function ()
 		status.textContent = message;
 		for (const item of panel.querySelectorAll('[data-stage]')) item.textContent = '–';
 		previous = null;
+		for (const event of pending.values()) event.state = 'recovery unknown';
+		pending.clear();
+		firstQuery = null;
+	}
+	const samples = [], events = [];
+	const pending = new Map();
+	const download = panel.querySelector('[data-export]');
+	const eventList = panel.querySelector('[data-events]');
+	const summary = panel.querySelector('[data-history]');
+	const numeric = n => Number.isFinite(n) ? n : null;
+	let historyInstance, firstQuery;
+
+	function clearHistory() {
+		samples.length = events.length = 0;
+		pending.clear();
+		firstQuery = null;
+		download.disabled = true;
+		eventList.replaceChildren();
+		summary.textContent = 'Collecting while open';
+		for (const line of panel.querySelectorAll('[data-line]')) line.removeAttribute('d');
+	}
+
+	// Export only local labels, timestamps and numbers. Never serialize raw API replies.
+	download.addEventListener('click', () => {
+		const blob = new Blob([JSON.stringify({samples, events}, null, 2)], {type:'application/json'});
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(blob);
+		link.download = 'ambilight-diagnostics.json';
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	});
+
+	function drawHistory() {
+		download.disabled = !samples.length;
+		const lines = panel.querySelectorAll('[data-line]');
+		let top = 60;
+		for (const sample of samples)
+			for (const line of lines) top = Math.max(top, sample[line.dataset.line] || 0);
+		top = Math.ceil(top / 10) * 10;
+		for (const line of lines) {
+			let path = '', move = true;
+			samples.forEach((sample, n) => {
+				const value = sample[line.dataset.line];
+				if (value === null) { move = true; return; }
+				path += (move ? 'M' : 'L') + (480 - 4 * (samples.length - 1 - n)) + ' ' + (53 - 52 * value / top).toFixed(1);
+				move = false;
+			});
+			line.setAttribute('d', path);
+		}
+		summary.textContent = samples.length + ' / 120 samples · 0–' + top + '/s · ' + events.length + ' events';
+		const rows = events.slice().reverse().map(event => {
+			const row = document.createElement('li');
+			const duration = event.ms === null ? '' : ' · ' + event.ms + ' ms';
+			row.textContent = new Date(event.time).toLocaleTimeString() + ' · ' + event.stage + ' · ' +
+				event.reason + (event.count > 1 ? ' ×' + event.count : '') + duration + ' · ' + event.state;
+			return row;
+		});
+		eventList.replaceChildren(...rows);
+	}
+
+	function observe(data, last, rates, now) {
+		const time = Date.now();
+		const {capture:c, input:i, output:o, controller:w} = data;
+		const fresh = w && w.sampleAge <= 3000;
+		samples.push({time, ...rates, captureFps:numeric(c?.fps), inputAge:numeric(i?.age),
+			outputAge:numeric(o?.age), pushAge:fresh ? numeric(w.age) : null, queryAge:numeric(w?.sampleAge)});
+		if (samples.length > 120) samples.shift();
+
+		function add(stage, reason, count, ms, state) {
+			const event = {time, stage, reason, count, ms:numeric(ms), state};
+			if (events.length === 60) events.shift();
+			events.push(event);
+			return event;
+		}
+
+		function stage(label, current, old, age, limit, reason, signals = {}) {
+			const open = pending.get(label);
+			const gaps = current?.gaps - old?.gaps;
+			if (Number.isFinite(age) && age > limit) {
+				if (open) open.ms = age;
+				else pending.set(label, add(label, reason, 1, age, 'ongoing'));
+			} else if (open && Number.isFinite(age)) {
+				open.ms = gaps > 0 ? numeric(current.lastGap) : Math.max(0, Math.round(open.ms + now - last.time - age));
+				open.state = 'recovered';
+				pending.delete(label);
+			}
+			if (!current || !old) return;
+			if (gaps > 0 && open?.state !== 'recovered')
+				add(label, 'Frame interval · cause unknown', gaps, current.lastGap, 'recovered');
+			for (const [key, message] of Object.entries(signals)) {
+				if (current[key] > old[key])
+					add(label, message, current[key] - old[key], key === 'waits' ? current.lastWait : null, 'observed');
+			}
+		}
+
+		// Stale status replies give no evidence of a UDP interruption.
+		if (firstQuery === null) firstQuery = now;
+		if (data.configured) stage('Status query', null, null, w?.sampleAge ?? Math.round(now - firstQuery), 3000, 'No fresh reply');
+		const prev = last?.data;
+		const sameInput = prev && data.priority === prev.priority;
+		const restart = c?.session && prev?.capture?.session && c.session !== prev.capture.session;
+		for (const [label, open] of pending) {
+			if ((['PicCap','HyperHDR input'].includes(label) && (!sameInput || restart)) ||
+				(['WLED','Status query'].includes(label) && !data.configured) ||
+				(label === 'WLED' && w?.uptime < prev?.controller?.uptime)) {
+				open.state = 'recovery unknown';
+				pending.delete(label);
+			}
+		}
+		if (restart) add('PicCap', 'New capture session', 1, null, 'observed');
+		if (c) stage('PicCap', c, sameInput && !restart ? prev.capture : null, c.age, 3000, 'No capture report',
+			{waits:'Capture wait', skipped:'Skipped before registration', errors:'Send failed', restarts:'Backend restart'});
+		if (i) stage('HyperHDR input', i, sameInput && !restart ? prev.input : null, i.age, 250, 'No arrival · cause unknown');
+		if (o) stage('DDP output', o, prev?.output, o.age, 250, 'No submission · cause unknown', {errors:'Local send failed'});
+		if (fresh) stage('WLED', w, w.uptime >= prev?.controller?.uptime ? prev.controller : null, w.age, 250,
+			'No PUSH · cause unknown', {drop:'Sequence rejected', lockMiss:'Lock timeout', discard:'Staging discard'});
+		drawHistory();
 	}
 	function render(data) {
+		if (!data.configured) data = {...data, output:null, controller:null};
 		const now = performance.now();
 		const {capture: c, input: i, crop: b, output: o, controller: w} = data;
+		if (historyInstance !== data.instance) {
+			clearHistory();
+			historyInstance = data.instance;
+		}
 		const last = previous && previous.data.instance === data.instance ? previous : null;
 		function rate(group, key) {
 			if (!last) return '–';
@@ -469,9 +591,10 @@ $(document).ready(function ()
 			const current = data[group];
 			let elapsed = now - last.time;
 			if (!old || !current || !(current[key] >= old[key])) return '–';
-			if (group === 'input' && last.data.priority !== data.priority) return '–';
+			if (group === 'input' && (last.data.priority !== data.priority ||
+				last.data.capture?.session !== data.capture?.session)) return '–';
 			if (group === 'controller') {
-				if (current.uptime < old.uptime) return '–';
+				if (old.sampleAge > 3000 || current.uptime < old.uptime) return '–';
 				elapsed += old.sampleAge - current.sampleAge;
 			}
 			return elapsed > 250 && elapsed < 3500 ? number(1000 * (current[key] - old[key]) / elapsed, 1) : '–';
@@ -479,7 +602,8 @@ $(document).ready(function ()
 		status.textContent = 'Instance ' + data.instance + ' · Priority ' + data.priority;
 		if (!c || c.age > 3000) show('capture', c ? 'Stale capture sample' : 'No capture statistics');
 		else show('capture', c.width + ' × ' + c.height + ' · ' + c.format, c.source + ' · ' + number(c.fps, 1) + ' FPS',
-			number(c.restarts) + ' restarts · ' + number(c.errors) + ' send errors');
+			number(c.restarts) + ' restarts · ' + number(c.errors) + ' send errors',
+			number(c.skipped) + ' skipped · ' + number(c.waits) + ' long waits');
 		if (!i) show('input', 'No active image');
 		else show('input', i.age > 3000 ? 'Stale input' : rate('input', 'received') + ' in · ' + rate('input', 'processed') + ' processed FPS',
 			'Last frame ' + number(i.age) + ' ms ago', b?.enabled ? 'Detected ' + borders(b.detected) : 'Crop disabled',
@@ -487,10 +611,17 @@ $(document).ready(function ()
 		if (o) show('output', rate('output', 'sent') + ' frames/s', number(o.errors) + ' local send errors',
 			w?.active && w.sampleAge <= 3000 ? (w.format || 'Format unavailable') + (w.fallback ? ' · 8-bit fallback' : '') : '');
 		else show('output', data.configured ? 'DDP disabled' : 'No WLED target');
-		if (!data.configured || !w || w.sampleAge > 3000) show('controller', !data.configured ? 'Unconfigured' : w ? 'Stale controller sample' : 'Waiting for WLED');
+		if (!data.configured || !w || w.sampleAge > 3000) show('controller', !data.configured ? 'Unconfigured' : w ? 'Stale controller sample' : 'Waiting for WLED',
+			w && data.configured ? 'Last reply ' + number(w.sampleAge) + ' ms ago' : '');
 		else show('controller', w.active ? rate('controller', 'rx') + ' packets/s · ' + rate('controller', 'push') + ' PUSH/s' : 'DDP inactive',
 			number(w.fps) + ' LED refreshes/s', 'Last PUSH ' + number(w.age) + ' ms ago',
-			number(w.drop) + ' late · ' + number(w.maxgap) + ' ms largest gap');
+			'Last reply ' + number(w.sampleAge) + ' ms ago',
+			number(w.drop) + ' rejected · ' + number(w.lockMiss) + ' lock timeouts · ' + number(w.discard) + ' discards',
+			'Gaps >50 / 250 / 1000 ms in ~1 min: ' + [w.recent50, w.recent250, w.recent1000].map(v => number(v)).join(' / '),
+			number(w.longestGap ?? w.maxgap) + ' ms largest gap');
+		const measured = (group, key) => numeric(Number(rate(group, key)));
+		observe(data, last, {processed:measured('input','processed'), sent:measured('output','sent'),
+			push:w?.sampleAge <= 3000 ? measured('controller','push') : null}, now);
 		previous = {data, time: now};
 	}
 	async function sample() {
@@ -498,7 +629,10 @@ $(document).ready(function ()
 		if (busy) return;
 		if (document.hidden || window.websocket?.readyState !== 1) { reset('Paused'); return; }
 		const instance = Number(window.currentHyperHdrInstance);
-		if (previous && previous.data.instance !== instance) reset('Switching instance');
+		if (historyInstance !== undefined && historyInstance !== instance) {
+			clearHistory();
+			reset('Switching instance');
+		}
 		busy = true;
 		try {
 			const response = await sendAsyncToHyperhdr('current-state', 'ambilight', {instance}, ++tan);

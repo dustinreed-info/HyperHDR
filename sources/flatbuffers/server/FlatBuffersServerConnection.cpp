@@ -198,12 +198,21 @@ void FlatBuffersServerConnection::readyRead()
 				if (flatImage.captureSource >= 1 && flatImage.captureSource <= 4)
 				{
 					static const char* const sources[] = {"", "Video", "UI", "Video + UI", "UI fallback"};
-					emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, QJsonObject{
+					QJsonObject sample{
 						{"source", QString::fromLatin1(sources[flatImage.captureSource])},
 						{"format", flatImage.format == FLATBUFFERS_IMAGE_FORMAT::NV12 ? "NV12" : "RGB"},
 						{"width", flatImage.width}, {"height", flatImage.height},
 						{"fps", flatImage.captureFpsMilli / 1000.0},
-						{"restarts", double(flatImage.captureRestarts)}, {"errors", double(flatImage.captureErrors)}});
+						{"restarts", double(flatImage.captureRestarts)}, {"errors", double(flatImage.captureErrors)}};
+					if (flatImage.captureSession) {
+						sample["session"] = double(flatImage.captureSession);
+						sample["skipped"] = double(flatImage.captureSkipped);
+						sample["waits"] = double(flatImage.captureWaits);
+						sample["lastWait"] = double(flatImage.captureLastWaitMs);
+						sample["gaps"] = double(flatImage.captureGaps);
+						sample["lastGap"] = double(flatImage.captureLastGapMs);
+					}
+					emit GlobalSignals::getInstance()->SignalCaptureSample(_priority, sample);
 				}
 
 				emit SignalDirectImageReceivedInTempBuffer(_priority, &flatImage, duration, hyperhdr::Components::COMP_FLATBUFSERVER, _clientDescription);
