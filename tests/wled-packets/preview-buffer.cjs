@@ -82,12 +82,12 @@ async function tick() {
       const {id,stamp}=inputs.shift();
       const trace={};
       auto.push({blob:{id,size:14000},meta:{clockUs:stamp*1000,id},trace});
-      assert(trace.bufferMs>=12 && trace.bufferMs<=120);
+      assert(trace.bufferMs>=6 && trace.bufferMs<=120);
       peakReserve=Math.max(peakReserve,trace.bufferMs);
     }
     await tick();
   }
-  assert(peakReserve>=80 && auto.delay===12);
+  assert(peakReserve>=80 && auto.delay===6);
   assert(draws.length>=435);
   assert(draws.every((p,i)=>i===0||p.id>draws[i-1].id));
   assert(draws.filter((p,i)=>i>0 && p.now-draws[i-1].now>100.1).length<=1);
@@ -96,7 +96,7 @@ async function tick() {
   auto.reset();
   assert.equal(auto.delay,80);
   assert.equal(auto.peakLag,0);
-  console.log('Adaptive preview recovered to 12 ms after bursts, painted',draws.length,'of 450 frames');
+  console.log('Adaptive preview recovered to 6 ms after bursts, painted',draws.length,'of 450 frames');
   draws.length=0;
   now=0;
   const arrivals = [];
@@ -193,7 +193,7 @@ async function tick() {
   const Delivery = vm.runInNewContext(code + '\nPreviewDelivery');
   const link = new Delivery();
   const packet = n => ({instance:1, priority:100, sampleClockUs:n*1000000, input:{received:n*60, gaps:0},
-    output:{sent:n*125, errors:0, gaps:0, queueBusy:n*8, paced:0,priorityWrites:n*2},
+    output:{sent:n*125, errors:0, gaps:0, queueBusy:n*8, paced:0,priorityWrites:n*2,queueRuns50:n*3},
     controller:{active:true, uptime:n, sampleAge:900, age:5, format:'RGBW64', drop:0, discard:0, gaps:n,
       delivery:{ready:n*125, shown:n*72, coalesced:n*53, rapidReplacements:n*36, cleared:0, pending:false}}});
   const rows = [{clock:1080000,serverAge:0},{clock:1110000,serverAge:10},{clock:1112000,serverAge:0}];
@@ -202,6 +202,13 @@ async function tick() {
   assert.equal(rows[1].delivery.offsetMs,0);
   assert.equal(rows[1].delivery.rapid,36);
   assert.equal(rows[1].delivery.priorityWrites,2);
+  assert.equal(rows[1].delivery.queueRuns50,3);
+  const older = new Delivery();
+  const legacy = packet(1);
+  delete legacy.output.queueRuns50;
+  older.sample(legacy,rows);
+  older.sample(packet(2),rows);
+  assert.equal(rows[1].delivery.queueRuns50,null);
   assert.equal(rows[2].delivery,undefined);
   assert.match(link.sample(packet(2),rows),/new controller/);
   assert.match(link.sample(packet(3),rows),/matching/);
