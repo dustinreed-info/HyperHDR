@@ -1,8 +1,67 @@
+// Keep only timings. Blobs, overlays and device identifiers never enter the log.
+class PreviewTiming {
+	constructor() {
+		this.rows = [];
+	}
+
+	receive(meta, now, depth) {
+		const last = this.rows[this.rows.length - 1];
+		const clock = meta?.clockUs;
+		if (clock < last?.clock) {
+			this.rows.length = 0;
+			this.lastPaint = null;
+		}
+		const prev = this.rows.length ? last : null;
+		const row = {
+			now, clock, depth, limit:Number.isFinite(meta?.limit) ? meta.limit : null,
+			skips:meta?.skips,
+			serverSkipped:prev && Number.isFinite(meta?.skips - prev.skips) ? Math.max(0, meta.skips - prev.skips) : null,
+			serverGap:prev && Number.isFinite(clock - prev.clock) ? (clock - prev.clock) / 1000 : null,
+			arrivalGap:prev ? now - prev.now : null,
+			serverAge:Number.isFinite(meta?.ageUs) ? meta.ageUs / 1000 : null,
+			repeat:!!meta?.repeat, result:'pending'
+		};
+		this.rows.push(row);
+		if (this.rows.length > 360) this.rows.shift();
+		return row;
+	}
+
+	paint(row, now) {
+		if (!row) return;
+		row.result = 'painted';
+		row.hold = now - row.now;
+		if (this.lastPaint != null) row.paintGap = now - this.lastPaint;
+		this.lastPaint = now;
+	}
+
+	summary() {
+		const p95 = key => {
+			const v = this.rows.map(row => row[key]).filter(Number.isFinite).sort((a,b) => a-b);
+			return v.length ? v[Math.ceil(v.length * .95) - 1] : null;
+		};
+		const missed = this.rows.filter(r => r.result === 'skipped' || r.result === 'error').length;
+		return {arrival:p95('arrivalGap'), paint:p95('paintGap'), decode:p95('decode'),
+			hold:p95('hold'), server:p95('serverAge'), depth:p95('depth'), missed};
+	}
+
+	export() {
+		const start = this.rows[0]?.now;
+		const {missed, ...p95} = this.summary();
+		return {timeUnit:'ms', missed, p95, samples:this.rows.map(({now,clock,skips,...values}) =>
+			({at:now-start,...values}))};
+	}
+}
+
+function skipPreview(frame, reason = 'skipped') {
+	if (frame?.trace) frame.trace.result = reason;
+}
+
 // Absorb short delivery gaps on the viewer only. Up to 24 compressed samples
 // cover 150 ms at 144 Hz. Decode serially and keep at most three bitmaps.
 const previewDelayMs = 150, lateToleranceMs = 10;
 class PreviewBuffer {
 	constructor(decode, present, alreadyDrawn) {
+		this.delay = previewDelayMs;
 		this.alreadyDrawn = alreadyDrawn;
 		this.decode = decode;
 		this.present = present;
@@ -22,6 +81,7 @@ class PreviewBuffer {
 
 	discard() {
 		const old = this.queue.shift();
+		skipPreview(old);
 		this.bytes -= old.blob.size;
 		old.bitmap?.close?.();
 	}
@@ -30,7 +90,7 @@ class PreviewBuffer {
 	// offset gives a local deadline that doesn't drift later after a stall.
 	push(frame) {
 		const clock = frame.meta.clockUs / 1000;
-		if (!Number.isFinite(clock) || frame.blob.size > 4194304) return;
+		if (!Number.isFinite(clock) || frame.blob.size > 4194304) return skipPreview(frame, 'error');
 		const now = performance.now();
 		if (clock < this.last || clock - this.last > 500 || now - clock - this.offset > 500)
 			this.reset();
@@ -50,16 +110,21 @@ class PreviewBuffer {
 		if (next < 0 || next >= 3) return;
 		// Preserve decoded frames for paint. When decoding lags behind input,
 		// skip directly to the last overdue JPEG instead of decoding a backlog.
-		const overdue = performance.now() - this.offset - previewDelayMs - lateToleranceMs;
-		while (this.queue[next + 1]?.time < overdue)
-			this.bytes -= this.queue.splice(next, 1)[0].blob.size;
+		const overdue = performance.now() - this.offset - this.delay - lateToleranceMs;
+		while (this.queue[next + 1]?.time < overdue) {
+			const old = this.queue.splice(next, 1)[0];
+			skipPreview(old);
+			this.bytes -= old.blob.size;
+		}
 		const frame = this.queue[next];
 		this.decoding = true;
 		try {
 			// A still picture can carry new LEDs without a new JPEG. The full
 			// viewer retains the image on its own canvas. A compositing viewer
 			// needs the bitmap every time it paints an overlay.
+			const start = frame.trace && performance.now();
 			const bitmap = this.alreadyDrawn?.(frame.blob) ? null : await this.decode(frame.blob);
+			if (frame.trace && bitmap) frame.trace.decode = performance.now() - start;
 			if (this.queue.includes(frame)) {
 				frame.ready = true;
 				frame.bitmap = bitmap;
@@ -68,6 +133,7 @@ class PreviewBuffer {
 		} catch (_) {
 			const index = this.queue.indexOf(frame);
 			if (index !== -1) {
+				skipPreview(frame, 'error');
 				this.queue.splice(index, 1);
 				this.bytes -= frame.blob.size;
 			}
@@ -81,7 +147,7 @@ class PreviewBuffer {
 	// with their overlays if the tab or the display cannot keep up.
 	tick() {
 		this.animation = 0;
-		const target = performance.now() - this.offset - previewDelayMs;
+		const target = performance.now() - this.offset - this.delay;
 		while (this.queue[1]?.ready && this.queue[1].time < target - lateToleranceMs) this.discard();
 		if (this.queue[0]?.ready && this.queue[0].time <= target + 6) {
 			const frame = this.queue.shift();
@@ -679,9 +745,83 @@ $(document).ready(function() {
 	const meter = document.getElementById('leds_rates');
 	const rate = document.getElementById('leds_rate');
 	const pacing = document.getElementById('leds_pacing');
+	const timingButton = document.getElementById('leds_timing');
+	const timingPanel = document.getElementById('leds_timing_panel');
+	const timingStats = document.getElementById('leds_timing_stats');
+	const timingSave = document.getElementById('leds_timing_export');
+	const timingPlot = document.getElementById('leds_timing_plot');
+	let timing, nextGraph = 0;
+	function resetTiming() {
+		if (!timingPanel) return;
+		timing = timingPanel.hidden ? null : new PreviewTiming();
+		nextGraph = 0;
+		timingSave.disabled = true;
+		timingStats.textContent = 'Waiting for preview samples';
+		timingPlot.getContext('2d').clearRect(0,0,timingPlot.width,timingPlot.height);
+	}
+	timingButton?.addEventListener('click', () => {
+		timingPanel.hidden = !timingPanel.hidden;
+		timingButton.setAttribute('aria-expanded', String(!timingPanel.hidden));
+		resetTiming();
+	});
+	timingSave?.addEventListener('click', () => {
+		if (!timing?.rows.length) return;
+		const data = new Blob([JSON.stringify(timing.export(), null, 2)], {type:'application/json'});
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(data);
+		link.download = 'preview-timing.json';
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	});
+
+	// Redraw at most twice per second. Each column represents one received
+	// sample. A missing paint is a gap in the trace, never a zero-duration draw.
+	function drawTiming(now) {
+		if (!timing || now < nextGraph) return;
+		nextGraph = now + 500;
+		const rows = timing.rows;
+		const s = timing.summary();
+		const ms = n => n == null ? '–' : n.toFixed(1);
+		timingStats.textContent = 'p95 ms · Arrival ' + ms(s.arrival) + ' · Paint ' + ms(s.paint) +
+			' · Decode ' + ms(s.decode) + ' · Browser ' + ms(s.hold) + ' · Queue ' + s.depth +
+			' · Skipped ' + s.missed + '/' + rows.length;
+		timingStats.title = 'Last 360 samples at most. Browser time includes buffering from receipt to canvas. ' +
+			'Queue depth excludes the arriving sample. Skipped counts viewer replacements and errors.';
+		timingSave.disabled = !rows.length;
+		const w = Math.max(timingPlot.clientWidth, 210), h = 60;
+		const scale = Math.min(window.devicePixelRatio || 1, 2);
+		timingPlot.width = w*scale;
+		timingPlot.height = h*scale;
+		const ctx = timingPlot.getContext('2d');
+		ctx.scale(scale,scale);
+		ctx.font = '11px sans-serif';
+		const top = Math.max(50, ...rows.map(r => Math.max(r.arrivalGap || 0, r.paintGap || 0, r.decode || 0)));
+		const y = v => h - 4 - 37*v/top;
+		ctx.fillStyle = '#c9d3dc';
+		ctx.fillText(Math.ceil(top) + ' ms', 6, 13);
+		ctx.fillStyle = '#354356';
+		ctx.fillRect(5, y(top/2), w-10, 1);
+		for (const [key,label,color,x] of [['arrivalGap','Arrival','#65deed',58],
+			['paintGap','Paint','#ffbe69',112], ['decode','Decode','#b6a8ff',158]]) {
+			ctx.strokeStyle = ctx.fillStyle = color;
+			ctx.fillText(label,x,13);
+			ctx.beginPath();
+			let line = false;
+			rows.forEach((r,i) => {
+				if (!Number.isFinite(r[key])) { line = false; return; }
+				const x = 5 + (w-10) * i / Math.max(rows.length-1,1);
+				if (line) ctx.lineTo(x,y(r[key]));
+				else ctx.moveTo(x,y(r[key]));
+				line = true;
+			});
+			ctx.stroke();
+		}
+	}
+
 	const buffered = new PreviewBuffer(decodeImage, presentFrame, blob => videoReady && blob === lastDrawn);
 	if (pacing) {
-		if (getStorage('ledsim_pacing') === 'smooth') pacing.value = 'smooth';
+		const saved = getStorage('ledsim_pacing');
+		if (saved === 'smooth' || saved === 'paced') pacing.value = saved;
 		pacing.addEventListener('change', () => {
 			setStorage('ledsim_pacing', pacing.value);
 			if (window.imageStreamActive) requestLedImageStart();
@@ -690,10 +830,17 @@ $(document).ready(function() {
 
 	// Legacy streams have no timestamps and always display the latest sample.
 	function receiveFrame(frame) {
-		if (pacing?.value === 'smooth' && Number.isFinite(frame.meta?.clockUs)) {
+		const paced = (pacing?.value === 'smooth' || pacing?.value === 'paced') && Number.isFinite(frame.meta?.clockUs);
+		if (timing) {
+			const depth = paced ? buffered.queue.length : Number(!!ready) + Number(decoding) + Number(!!newest);
+			frame.trace = timing.receive(frame.meta, performance.now(), depth);
+		}
+		if (paced) {
+			buffered.delay = pacing.value === 'paced' ? 120 : previewDelayMs;
 			buffered.push(frame);
 			return;
 		}
+		skipPreview(newest);
 		newest = frame;
 		decodeNewest();
 	}
@@ -707,6 +854,7 @@ $(document).ready(function() {
 
 	function resetFrames() {
 		++epoch;
+		resetTiming();
 		buffered.reset();
 		cancelAnimationFrame(animation);
 		if (overlayAnimation) cancelAnimationFrame(overlayAnimation);
@@ -822,6 +970,11 @@ $(document).ready(function() {
 			lastFeedFrame = Date.now();
 			if (meta && window.ledStreamActive) drawOverlay(meta);
 			if (meta) ledsCanvasNodeCtx.canvas.dataset.generation = String(meta.generation);
+			if (timing && frame.trace && timing.rows.includes(frame.trace)) {
+				const now = performance.now();
+				timing.paint(frame.trace, now);
+				drawTiming(now);
+			}
 			measure(meta, draw);
 		} finally {
 			bitmap?.close?.();
@@ -851,6 +1004,8 @@ $(document).ready(function() {
 		if (!newest || decoding) return;
 		// Repeated samples can update an already decoded frame before paint.
 		if (ready && ready.blob === newest.blob) {
+			skipPreview(ready);
+			ready.trace = newest.trace;
 			ready.meta = newest.meta;
 			newest = null;
 			return;
@@ -860,19 +1015,24 @@ $(document).ready(function() {
 		const token = epoch;
 		decoding = true;
 		try {
-			if (!videoReady || frame.blob !== lastDrawn)
+			if (!videoReady || frame.blob !== lastDrawn) {
+				const start = frame.trace && performance.now();
 				frame.bitmap = await decodeImage(frame.blob);
+				if (frame.trace) frame.trace.decode = performance.now() - start;
+			}
 			if (token !== epoch || !valid(frame.meta)) {
 				frame.bitmap?.close?.();
 				return;
 			}
 			// Decode while a paint is pending. A later completed image replaces
 			// its predecessor together with its own synchronized metadata.
+			skipPreview(ready);
 			ready?.bitmap?.close?.();
 			ready = frame;
 			if (!animation) animation = requestAnimationFrame(paintPreview);
 		} catch (_) {
 			// Skip malformed frames. The next valid JPEG can resume immediately.
+			skipPreview(frame, 'error');
 		} finally {
 			decoding = false;
 			decodeNewest();

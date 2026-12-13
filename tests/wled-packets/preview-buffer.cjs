@@ -2,6 +2,33 @@
 // observed pattern of 120 ms gaps at half-second intervals. No TV required.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const code = fs.readFileSync(__dirname + '/../../www/js/live_preview.js','utf8').split('$(document).ready(')[0];
+// The viewer log is bounded, drops private metadata and separates skipped
+// browser samples from server pacing. No wall clock is needed.
+{
+  const Timing = vm.runInNewContext(code + '\nPreviewTiming');
+  const log = new Timing();
+  for(let i=0;i<400;++i) {
+    const r = log.receive({clockUs:i*10000, ageUs:2800, leds:[1,2,3], limit:30, skips:i}, i*11, 2);
+    if (i%4) log.paint(r, i*11+15);
+    else r.result = 'skipped';
+  }
+  const data = log.export();
+  assert.equal(data.samples.length,360);
+  assert.equal(data.samples[0].at,0);
+  assert.equal(data.samples[1].serverGap,10);
+  assert.equal(data.samples[1].serverSkipped,1);
+  assert.equal(data.p95.arrival,11);
+  assert.equal(data.p95.paint,22);
+  assert.equal(data.p95.hold,15);
+  assert.equal(data.p95.server,2.8);
+  assert.equal(data.p95.decode,null);
+  assert.equal(data.missed,90);
+  assert(!/clock|leds|skips/.test(JSON.stringify(data)));
+  const reset = log.receive({clockUs:0},4500,0);
+  log.paint(reset,4550);
+  assert.equal(log.rows.length,1);
+  assert.equal(log.summary().paint,null);
+}
 let now = 0, seq = 0, alive = 0, peak = 0, bad = 0;
 const callbacks = new Map(), draws = [];
 const PreviewBuffer = vm.runInNewContext(code + '\nPreviewBuffer', {
