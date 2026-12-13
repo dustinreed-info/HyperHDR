@@ -84,5 +84,23 @@ async function tick() {
   queue.reset();
   assert.equal(alive,0);
   assert.equal(callbacks.size,0);
-  console.log('Smooth preview passed 600 timed samples, bounded overload, reset, decoder failure and clock restart');
+  // A reuse can complete synchronously as tick refills the queue. It must
+  // never arm a second animation callback or decode an already shown still.
+  const still = {size:30000,id:8};
+  let shown, painted = 0, decodes = 0;
+  const reuse = new PreviewBuffer(async blob => {++decodes;return decode(blob);}, frame => {
+    assert.equal(frame.meta.serial, ++painted);
+    frame.bitmap?.close();
+    shown = frame.blob;
+  }, blob => blob === shown);
+  for (let i = 1; i <= 70; ++i) {
+    now += 1000/60;
+    if (i <= 60) reuse.push({blob:still,meta:{serial:i,clockUs:now*1000}});
+    await tick();
+  }
+  assert.equal(painted,60);
+  assert.equal(decodes,3);
+  assert.equal(alive,0);
+  assert.equal(callbacks.size,0);
+  console.log('Smooth preview passed 600 timed samples, 60 still overlays, bounded overload, reset, decoder failure and clock restart');
 })().catch(e=>{console.error(e);process.exitCode=1;});
