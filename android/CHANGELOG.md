@@ -1,4 +1,9 @@
-# R12 Android TV development notes
+# R13 Android TV development notes
+
+## 13.0-dev27 shared preview
+
+* Merged the webOS R13 engine into the dev26 Android branch. The new Smooth option buffers the viewer only. A still image can resume after a long interruption with a repeat message.
+* Retained the Android sharing status, edge and zone indicators, tree display and paired routing. No migration or new permission. See [dev26 hardware results](RESULTS.md) for the scope of prior testing.
 
 ## 12.0-dev26 living-room trial
 
