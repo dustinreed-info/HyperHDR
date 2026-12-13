@@ -80,6 +80,7 @@ byte nightlightDelayMins, nightlightTargetBri, briNlT, presetCycCurr;
 uint16_t briT16, briOld16, transitionDelay;
 uint32_t millis() { return simulatedTime; }
 void clearDdpPending() {}
+bool deferDdpRepeat(uint32_t) { return false; }
 void setValuesFromFirstSelectedSeg() {}
 void notify(int) {}
 void sendSysInfoUDP() {}

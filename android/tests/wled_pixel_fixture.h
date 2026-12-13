@@ -23,6 +23,7 @@ struct Sink {
   }
 };
 struct Bus {
+  static inline bool adaptiveWhite=false;
   static inline int16_t _cct=105,_cctBlend=0;
   static constexpr unsigned _autoWhiteMode=0,_gAWM=2;
   bool _hasCCT=true;
