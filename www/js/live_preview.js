@@ -82,7 +82,7 @@ class PreviewBuffer {
 			this.present(frame);
 			this.pump();
 		}
-		if (this.queue[0]?.ready) this.animation = requestAnimationFrame(() => this.tick());
+		if (!this.animation && this.queue[0]?.ready) this.animation = requestAnimationFrame(() => this.tick());
 	}
 }
 
