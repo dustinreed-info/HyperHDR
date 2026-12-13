@@ -1,5 +1,6 @@
 // Absorb short delivery gaps on the viewer only. Up to 24 compressed samples
 // cover 150 ms at 144 Hz. Decode serially and keep at most three bitmaps.
+const previewDelayMs = 150, lateToleranceMs = 10;
 class PreviewBuffer {
 	constructor(decode, present, alreadyDrawn) {
 		this.alreadyDrawn = alreadyDrawn;
@@ -45,8 +46,14 @@ class PreviewBuffer {
 	// Skip corrupt frames without losing the next JPEG or its matching LEDs.
 	async pump() {
 		if (this.decoding) return;
-		const frame = this.queue.slice(0, 3).find(f => !f.ready);
-		if (!frame) return;
+		const next = this.queue.findIndex(f => !f.ready);
+		if (next < 0 || next >= 3) return;
+		// Preserve decoded frames for paint. When decoding lags behind input,
+		// skip directly to the last overdue JPEG instead of decoding a backlog.
+		const overdue = performance.now() - this.offset - previewDelayMs - lateToleranceMs;
+		while (this.queue[next + 1]?.time < overdue)
+			this.bytes -= this.queue.splice(next, 1)[0].blob.size;
+		const frame = this.queue[next];
 		this.decoding = true;
 		try {
 			// A still picture can carry new LEDs without a new JPEG. The full
@@ -74,8 +81,8 @@ class PreviewBuffer {
 	// with their overlays if the tab or the display cannot keep up.
 	tick() {
 		this.animation = 0;
-		const target = performance.now() - this.offset - 150;
-		while (this.queue[1]?.ready && this.queue[1].time < target - 10) this.discard();
+		const target = performance.now() - this.offset - previewDelayMs;
+		while (this.queue[1]?.ready && this.queue[1].time < target - lateToleranceMs) this.discard();
 		if (this.queue[0]?.ready && this.queue[0].time <= target + 6) {
 			const frame = this.queue.shift();
 			this.bytes -= frame.blob.size;
