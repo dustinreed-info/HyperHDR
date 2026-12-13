@@ -6,7 +6,7 @@ Install **Ambilight-R13-Android-dev27.apk** for the full app. The smaller probe 
 
 **Capture limits.** On the tested XR-75X90K, the TV could share menus but could not supply the HDMI picture. The paired onn 4K Pro can share some pictures at the source. Netflix video was unavailable. YouTube menus appeared, but video sync remains unverified on dev26. See the [device measurements](RESULTS.md) before installing.
 
-The Android worktree starts at [personal HyperHDR R12](https://github.com/dustinreed-info/HyperHDR/tree/92523f46292e0e9cdf5e42ef1b72b45a7c57a5cb). The Android APK has its own version, data and signing identity. The shared engine now includes [R13](https://github.com/dustinreed-info/HyperHDR/tree/f2d59bfa06d598609aba77dc2804a1cf314d6b63). The webOS archive is separate.
+The Android worktree starts at [personal HyperHDR R12](https://github.com/dustinreed-info/HyperHDR/tree/92523f46292e0e9cdf5e42ef1b72b45a7c57a5cb). The Android APK has its own version, data and signing identity. The shared engine now includes [R13](https://github.com/dustinreed-info/HyperHDR/tree/88cea5a135d504de0f3211a0cd6a2190c2f021dd). The webOS archive is separate.
 
 **Dev27 adds optional Smooth preview.** Live keeps the lowest viewer delay. Smooth buffers approximately 150 ms in the browser and keeps the matching LED overlay. The LED output timing and capture permissions are unchanged. The physical results below cover earlier builds.
 
