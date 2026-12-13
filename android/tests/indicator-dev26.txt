@@ -1,0 +1,111 @@
+Dev26  •  SDK emulator Android 13 x86_64  •  Synthetic data on local fixtures
+
+First build, paired simulator with file output
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+Stationary screen before switch (1, 150)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 8 new mappings
+no input confirmation ((21, 255), (15, 255))
+still after reconnect ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+standby on menu ((2, 255), (2, 255))
+still after wake ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+resume ((14, 255), (1, 150))
+Player released after TV process loss
+Player recovered after restarting the TV fixture
+
+Final build, gray badge and stream-only DDP
+Flat video field, trying EGL
+No usable EGL picture, returned to ImageReader
+Priority 255 DDP 0 tree None sent None misses None
+Priority 150 DDP 3 tree None sent None misses None
+Priority 150 DDP 82 tree None sent None misses None
+Priority 150 DDP 127 tree Streaming sent 6 misses 0
+Priority 150 DDP 268 tree Streaming sent 39 misses 2
+Authenticated preview received 540 positions and 540 RGB commands
+Priority 255 DDP 307 tree Waiting for picture sent 63 misses 2
+Indicator-only state 22, priority 255, no new WLED or tree frames
+Priority 150 DDP 382 tree Streaming sent 70 misses 2
+Changing synthetic video grids resumed RGBW64 and tree output, state 23
+Priority 255 DDP 419 tree Waiting for picture sent 84 misses 2
+Withheld grid expired, returned to indicator-only state 22
+Priority 150 DDP 502 tree Streaming sent 91 misses 2
+Visible pattern resumed both outputs within the same sharing session
+Priority 255 DDP 640 tree Waiting for picture sent 111 misses 2
+Priority 255 DDP 640 tree Waiting for picture sent 111 misses 2
+Shutdown DDP tail 0
+Priority 255 DDP 640 tree Waiting for picture sent 111 misses 2
+Priority 150 DDP 735 tree Streaming sent 118 misses 2
+Priority 150 DDP 773 tree Disabled sent None misses None
+Validated tree frames 120 malformed 0 ['rt', 'off', 'rt', 'off', 'rt', 'off', 'rt', 'off']
+Priority 150 DDP 0 tree Preview only sent 120 misses 0
+Calculated 540 RGB commands with no new tree requests or packets
+Emulator file output restored.
+Loopback receiver ready
+784 valid RGBW64, 0 malformed, 0 sequence gaps, 772 changed payloads, 756 with white, 27.254 s, 28.73 packets/s
+Handoff config reads 4, HTTP writes 0, resumptions after >2.5 s quiet 2
+
+Final build, black badge and legacy power control
+Priority 255 DDP 0 tree None sent None misses None
+Priority 150 DDP 2 tree None sent None misses None
+Priority 150 DDP 103 tree None sent None misses None
+Priority 150 DDP 139 tree Streaming sent 6 misses 0
+Priority 150 DDP 275 tree Streaming sent 39 misses 2
+Authenticated preview received 540 positions and 540 RGB commands
+Priority 255 DDP 304 tree Waiting for picture sent 59 misses 2
+Indicator-only state 22, priority 255, no new WLED or tree frames
+Priority 150 DDP 363 tree Streaming sent 65 misses 2
+Changing synthetic video grids resumed RGBW64 and tree output, state 23
+Priority 255 DDP 402 tree Waiting for picture sent 82 misses 2
+Withheld grid expired, returned to indicator-only state 22
+Priority 150 DDP 462 tree Streaming sent 88 misses 2
+Visible pattern resumed both outputs within the same sharing session
+Priority 255 DDP 595 tree Waiting for picture sent 106 misses 2
+Priority 255 DDP 595 tree Waiting for picture sent 106 misses 2
+Shutdown DDP tail 0
+Priority 255 DDP 595 tree Waiting for picture sent 106 misses 2
+Priority 150 DDP 678 tree Streaming sent 113 misses 2
+Priority 150 DDP 697 tree Disabled sent None misses None
+Validated tree frames 114 malformed 0 ['rt', 'off', 'rt', 'off', 'rt', 'off', 'rt', 'off']
+Priority 150 DDP 0 tree Preview only sent 114 misses 0
+Calculated 540 RGB commands with no new tree requests or packets
+Emulator file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+712 valid RGBW64, 0 malformed, 0 sequence gaps, 697 changed payloads, 690 with white, 17.867 s, 39.80 packets/s
+
+Host checks, modeled brightness and power
+Previous restore, duplicate at 125 ms, brightness after 3 s 188.930/255
+RGB ffffff at 189.258/255, modeled 1456 to 1456 mA across eight phases
+RGB ffffff at 188.930/255, modeled 1453 to 1454 mA across eight phases
+RGB 000000 at 188.930/255, modeled 266 to 266 mA across eight phases
+RGB ffffff at 0.000/255, modeled 266 to 266 mA across eight phases
+Stuck cases out of 750 offsets, old 699, candidate 0
+16 timed DDP handoffs passed, including off, brightness changes, re-entry and clock rollover
+4 loopback starts and matching off restores
+Indicator and isolated scene pixels passed at five resolutions and two strides
+390 Afterglow frames identical to decoded RGB source
+390 Afterglow frames identical to decoded RGB source
+RGBA stride, bounds, duplicate, darkness and channel tests passed

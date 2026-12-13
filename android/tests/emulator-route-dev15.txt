@@ -1,0 +1,33 @@
+Android 13 x86_64, two disposable applications, no physical LEDs.
+Each tuple gives the Android state and priority. TV first, then player.
+
+dev14 after an incomplete response, expected failure
+initial ((14, 255), (1, 150))
+incomplete ((17, 255), (15, 255))
+RuntimeError: recovered after incomplete got ((17, 255), (15, 255))
+
+dev15 on the same emulator
+initial ((14, 255), (1, 150))
+incomplete ((21, 255), (15, 255))
+recovered after incomplete ((14, 255), (1, 150))
+empty-input ((21, 255), (15, 255))
+recovered after empty-input ((14, 255), (1, 150))
+access denied ((17, 255), (15, 255))
+Denial remained terminal
+
+dev15, controller explicitly restarted and player sharing retained
+Stationary screen before switch (3, 255)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+resume ((14, 255), (1, 150))
+Player released after TV process loss
+Player recovered after restarting the TV fixture

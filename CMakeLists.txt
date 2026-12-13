@@ -121,7 +121,18 @@ if (USE_CCACHE_CACHING)
 endif(USE_CCACHE_CACHING)
 
 # find QT libs
-find_package(Qt6 COMPONENTS Core Network SerialPort QUIET)
+if(ANDROID)
+	set(PLATFORM android)
+	set(DEFAULT_POWER_MANAGEMENT OFF)
+	set(DEFAULT_SYSTRAY OFF)
+	set(DEFAULT_PROTOBUF OFF)
+	set(DEFAULT_SPI_FTDI OFF)
+	set(DEFAULT_MQTT OFF)
+	set(DEFAULT_EMBEDDED_WEB_RESOURCES ON)
+	find_package(Qt6 REQUIRED COMPONENTS Core Network)
+else()
+	find_package(Qt6 COMPONENTS Core Network SerialPort QUIET)
+endif()
 
 if (Qt6Core_FOUND AND NOT (DO_NOT_USE_QT_VERSION_6_LIBS STREQUAL "ON"))	
 	message( STATUS "Found Qt Version: ${Qt6Core_VERSION}" )
@@ -744,7 +755,9 @@ add_subdirectory(sources)
 add_subdirectory(resources)
 
 # enable make package - no code after this line !
-include (${CMAKE_CURRENT_SOURCE_DIR}/cmake/packages.cmake)
+if(NOT ANDROID)
+	include (${CMAKE_CURRENT_SOURCE_DIR}/cmake/packages.cmake)
+endif()
 
 # external targets
 if (WIN32 AND TARGET stb AND TARGET flatbuffers AND TARGET protobuf-nanopb AND TARGET lunasvg AND TARGET flatc AND TARGET qmqtt AND TARGET libzstd_static AND TARGET libzstd_shared AND TARGET clean-all AND TARGET sqlite3 AND TARGET precompiled_hyperhdr_headers )

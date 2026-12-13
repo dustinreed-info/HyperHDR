@@ -1,0 +1,8 @@
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+276 valid RGBW64, 0 malformed, 0 sequence gaps, 262 changed payloads, 252 with white, 8.249 s, 33.34 packets/s

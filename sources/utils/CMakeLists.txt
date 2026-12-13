@@ -10,6 +10,10 @@ else()
 	LIST ( REMOVE_ITEM Utils_SOURCES "${CURRENT_SOURCE_DIR}/SystemPerformanceCounters.cpp" )
 endif()
 
+if(ANDROID)
+	list(REMOVE_ITEM Utils_SOURCES "${CURRENT_SOURCE_DIR}/DefaultSignalHandler.cpp")
+endif()
+
 add_library(hyperhdr-utils OBJECT ${Utils_SOURCES})
 
 target_link_libraries(hyperhdr-utils

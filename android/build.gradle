@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+android {
+    namespace 'info.dustinreed.ambilight'
+    compileSdk 36
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'info.dustinreed.ambilight'
+        minSdk 28
+        targetSdk 35
+        versionCode 12026
+        versionName '12.0-dev26'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    flavorDimensions 'mode'
+    productFlavors {
+        probe {
+            dimension 'mode'
+            applicationIdSuffix '.probe'
+            resValue 'string', 'app_name', 'Ambilight Probe'
+        }
+        engine {
+            dimension 'mode'
+            resValue 'string', 'app_name', 'HyperHDR TV'
+        }
+    }
+    sourceSets {
+        main.jniLibs.srcDirs = ['build/native/common']
+        engine.jniLibs.srcDirs = ['build/native/engine']
+    }
+    buildFeatures {
+        buildConfig true
+        aidl true
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
+}
+dependencies {
+    engineImplementation fileTree(dir: 'build/native/jar', include: ['*.jar'])
+    engineImplementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'junit:junit:4.13.2'
+    testEngineImplementation 'org.json:json:20240303'
+}
+
+// A clean Gradle build removes the staged native code. Refuse a Java-only APK.
+tasks.configureEach { task ->
+    if (task.name.matches('merge(Probe|Engine)(Debug|Release)NativeLibs')) {
+        task.doFirst {
+            def common = file('build/native/common')
+            def abis = (common.listFiles() ?: []).findAll { it.isDirectory() }.collect { it.name }.toSet()
+            if (!abis || abis.any { !new File(common, "$it/libprobe.so").isFile() }) {
+                throw new GradleException('Missing capture library. Run ./build-probe.sh or ./build-native.sh first.')
+            }
+            if (task.name.startsWith('mergeEngine')) {
+                def engine = file('build/native/engine')
+                def built = (engine.listFiles() ?: []).findAll { it.isDirectory() }.collect { it.name }.toSet()
+                if (built != abis || abis.any { abi ->
+                    ["libQt6Core_${abi}.so", "libQt6Network_${abi}.so", 'libc++_shared.so', 'libhyperhdr.so'].any {
+                        !new File(engine, "$abi/$it").isFile()
+                    }
+                }) throw new GradleException('Missing or mismatched engine ABIs. Run ./build-native.sh with the same ABIS.')
+            }
+        }
+    }
+}

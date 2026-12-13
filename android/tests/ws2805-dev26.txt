@@ -1,0 +1,76 @@
+Dev26 physical output pause and re-enable on the player
+Seconds  capture  priority  DDP-sent  WLED-live  DDP-rx  base-power  brightness  effect  tree
+0.141 1 150 11408 True 203215 True 128 83 Streaming
+0.543 1 150 11416 True 203221 True 128 83 Waiting for picture
+0.97 1 150 11416 True 203221 True 128 83 Waiting for picture
+1.374 1 150 11416 True 203221 True 128 83 Waiting for picture
+1.789 1 150 11416 True 203221 True 128 83 Waiting for picture
+2.183 1 150 11416 True 203221 True 128 83 Waiting for picture
+2.611 1 150 11416 True 203221 True 128 83 Waiting for picture
+3.042 1 150 11416 True 203221 True 128 83 Waiting for picture
+3.463 1 150 11416 False 203221 True 128 83 Waiting for picture
+4.0 1 150 11421 True 203230 True 128 83 Streaming
+Matched original WLED power, brightness, preset & segments at idle True
+
+Enhanced ICE comparison on the onn launcher
+paired samples 13 nonzero W 1898 of 1898 peak W16 198 bottom active 36
+In temporary Enhanced trial
+paired samples 39 nonzero W 5694 of 5694 peak W16 185 bottom active 36
+Saved with undo. Base only, Enhanced 0.5 RGB reserve, steady first step
+paired samples 20 nonzero W 2920 of 2920 peak W16 185 bottom active 36
+Accepted RGBW64 packets over window 671 tree Streaming
+
+Model replay of original Afterglow clips
+SDR
+Near-black reversals 32 to 0, immediate black at cut
+256 matched neutral steps and 4 tinted colors passed
+390 input samples, 390 synchronized ICE pairs
+Tinted samples 30131, W sums 4077091 to 3258402, neutral W checks 8339, maximum reconstructed delta above first step 1/65535
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+HDR10
+Near-black reversals 32 to 0, immediate black at cut
+256 matched neutral steps and 4 tinted colors passed
+390 input samples, 390 synchronized ICE pairs
+Tinted samples 28559, W sums 28050741 to 23929830, neutral W checks 8708, maximum reconstructed delta above first step 1/65535
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+Bottom pulses (ns) 0=300/800 1=800/300, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Afterglow SDR
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Enhanced baseline, 2394/14040 bottom whites active, WW/CW sums 15793/15654, left odd/even peak W 0.89 and neutral RGB 2.33, peak pre-limit estimate 1863 mA
+Enhanced reserve 0.5, steady, 2342/14040 bottom whites active, WW/CW sums 15544/15418, left odd/even peak W 0.67 and neutral RGB 2.44, peak pre-limit estimate 1863 mA
+Afterglow HDR10 code values
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Enhanced baseline, 8537/14040 bottom whites active, WW/CW sums 13264/13191, left odd/even peak W 0.44 and neutral RGB 2.00, peak pre-limit estimate 1066 mA
+Enhanced reserve 0.5, steady, 8413/14040 bottom whites active, WW/CW sums 12152/12076, left odd/even peak W 0.44 and neutral RGB 2.00, peak pre-limit estimate 1079 mA
+Model replay of onn clip copies
+SDR
+Near-black reversals 32 to 0, immediate black at cut
+256 matched neutral steps and 4 tinted colors passed
+390 input samples, 390 synchronized ICE pairs
+Tinted samples 30131, W sums 4075622 to 3256843, neutral W checks 8337, maximum reconstructed delta above first step 1/65535
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+HDR10
+Near-black reversals 32 to 0, immediate black at cut
+256 matched neutral steps and 4 tinted colors passed
+390 input samples, 390 synchronized ICE pairs
+Tinted samples 28559, W sums 28050741 to 23929830, neutral W checks 8708, maximum reconstructed delta above first step 1/65535
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+Bottom pulses (ns) 0=300/800 1=800/300, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Afterglow SDR
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Enhanced baseline, 2394/14040 bottom whites active, WW/CW sums 15791/15653, left odd/even peak W 0.89 and neutral RGB 2.33, peak pre-limit estimate 1863 mA
+Enhanced reserve 0.5, steady, 2342/14040 bottom whites active, WW/CW sums 15545/15418, left odd/even peak W 0.78 and neutral RGB 2.44, peak pre-limit estimate 1863 mA
+Afterglow HDR10 code values
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Enhanced baseline, 8537/14040 bottom whites active, WW/CW sums 13264/13191, left odd/even peak W 0.44 and neutral RGB 2.00, peak pre-limit estimate 1066 mA
+Enhanced reserve 0.5, steady, 8413/14040 bottom whites active, WW/CW sums 12152/12076, left odd/even peak W 0.44 and neutral RGB 2.00, peak pre-limit estimate 1079 mA

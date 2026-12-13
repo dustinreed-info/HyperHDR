@@ -1,0 +1,73 @@
+Android 13 x86_64 emulator, paired disposable packages. Output devices are files.
+TV first, player second. Each tuple gives Android state and HyperHDR priority.
+150 indicates an active input. 255 indicates no input.
+
+dev15 on a stationary launcher, expected reproduction
+Stationary screen before switch (3, 255)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+RuntimeError: Stationary menu lost output after 1.52s, player (1, 255)
+
+dev16 on the same emulator, --still --hold 30
+Stationary screen before switch (1, 150)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 30 seconds 140 checks 32 new mappings
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 30 seconds 140 checks 32 new mappings
+no input confirmation ((21, 255), (15, 255))
+still after reconnect ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+standby on menu ((2, 255), (2, 255))
+still after wake ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+
+Two end-of-window snapshots, with the initial frame included
+Unchanged picture 640×360   30.1 s   1.10 read/s   0.07 changed/s 33 sampled   31 identical   0 dark   0 errors   0 skipped Pack 2.42 ms avg / 3.67 ms max   •   33 submitted to engine Adaptive / RGBA  •  ≤60/s  •  CPU 4.3% of one core  •  native heap 11 MiB  •  31 menu refresh requests
+Unchanged picture 640×360   30.1 s   1.10 read/s   0.07 changed/s 33 sampled   31 identical   0 dark   0 errors   0 skipped Pack 2.56 ms avg / 4.69 ms max   •   33 submitted to engine Adaptive / RGBA  •  ≤60/s  •  CPU 4.1% of one core  •  native heap 11 MiB  •  31 menu refresh requests
+
+Moving pattern
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+resume ((14, 255), (1, 150))
+Player released after TV process loss
+Player recovered after restarting the TV fixture
+
+Interruption and refusal
+initial ((14, 255), (1, 150))
+incomplete ((21, 255), (15, 255))
+recovered after incomplete ((14, 255), (1, 150))
+empty-input ((21, 255), (15, 255))
+recovered after empty-input ((14, 255), (1, 150))
+access denied ((17, 255), (15, 255))
+Denial remained terminal
+
+After emulator reboot, before opening either dashboard
+Emulator boot id changed
+Both auto-started
+null
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+
+After a fresh grant on the emulator
+Stationary screen before switch (1, 150)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+no input confirmation ((21, 255), (15, 255))
+still after reconnect ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 7 new mappings
+standby on menu ((2, 255), (2, 255))
+still after wake ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 17 new mappings

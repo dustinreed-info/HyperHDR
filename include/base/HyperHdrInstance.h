@@ -43,6 +43,7 @@ class VideoControl;
 class SystemControl;
 class RawUdpServer;
 class LedDeviceWrapper;
+class TwinklyTree;
 class Logger;
 class HyperHdrManager;
 class SoundCapture;
@@ -73,6 +74,7 @@ public slots:
 	bool clear(int priority, bool forceClearAll = false);
 	QJsonObject getAverageColor();
 	QJsonObject getAmbilight(QString poll);
+	QJsonObject getTreePreview();
 	QJsonObject rgbwPreview() const;
 	QJsonObject iceCommand(QJsonObject request);
 	QJsonObject samplingMap(bool diagnostics) const;
@@ -168,6 +170,8 @@ private:
 	std::unique_ptr<ImageToLedManager> _imageProcessor;
 	std::unique_ptr<Muxer> _muxer;
 	std::unique_ptr<LedDeviceWrapper> _ledDeviceWrapper;
+	QJsonObject _primaryDevice;
+	std::unique_ptr<TwinklyTree> _tree;
 	std::unique_ptr<CoreInfiniteEngine> _infinite;
 	std::unique_ptr<EffectEngine> _effectEngine;
 	std::unique_ptr<VideoControl> _videoControl;

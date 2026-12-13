@@ -219,11 +219,14 @@ if (NOT USE_SYSTEM_FLATBUFFERS_LIBS OR CMAKE_CROSSCOMPILING)
 		endif()
 	endif()
 
-	file(RENAME "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git" "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git.hidden")
-
-	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers)
-
-	file(RENAME "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git.hidden" "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git")
+	# A source archive includes the submodule contents without Git metadata.
+	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git")
+		file(RENAME "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git" "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git.hidden")
+		add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers)
+		file(RENAME "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git.hidden" "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/.git")
+	else()
+		add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers)
+	endif()
 
 	set(FLATBUFFERS_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/flatbuffers/include")
 

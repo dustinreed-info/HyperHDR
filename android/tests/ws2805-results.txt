@@ -1,0 +1,47 @@
+Reference files
+a85e7ae8a165eaaec7a4639c3ac1af4e6a3adb3b4cb70fa1b8ef6b0ce166e50f  Afterglow-4K60-SDR.mp4
+ac222307ac622c70d9c4d2c499637e3a3eb8b1086b2f0bed85d0847471359691  Afterglow-4K60-HDR10.mp4
+SDR
+390 input samples, 819 synchronized ICE pairs
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+HDR10
+390 input samples, 819 synchronized ICE pairs
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+Bottom pulses (ns) 0=300/800 1=800/300, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Afterglow SDR
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Standard, 5873/29484 bottom whites active, WW/CW sums 70130/49221, left odd/even peak W 1.22 and neutral RGB 4.33, peak pre-limit estimate 3138 mA
+Enhanced, 5844/29484 bottom whites active, WW/CW sums 70127/49084, left odd/even peak W 1.44 and neutral RGB 4.33, peak pre-limit estimate 3138 mA
+Afterglow HDR10 code values
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Standard, 18421/29484 bottom whites active, WW/CW sums 58952/41474, left odd/even peak W 1.00 and neutral RGB 3.44, peak pre-limit estimate 1714 mA
+Enhanced, 18387/29484 bottom whites active, WW/CW sums 58565/41073, left odd/even peak W 1.00 and neutral RGB 3.11, peak pre-limit estimate 1705 mA
+
+onn playback copies
+11a97221a487d0bb04418c08d4afb6cd18c4b27ba0e54e6dd23a6f87c81fe275  Afterglow-ONN-4K60-SDR.mp4
+1c76283a6971da383025ce6f98a0546a52a9e2b2ba6e70d15091f719bc14c812  Afterglow-ONN-4K60-HDR10.mp4
+SDR
+390 input samples, 819 synchronized ICE pairs
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+HDR10
+390 input samples, 819 synchronized ICE pairs
+Synthetic black at floor 0.0039, first address Standard / Enhanced RGBW64 [257,257,257,0] [257,257,257,0]
+Synthetic black at floor 0, first address Standard / Enhanced RGBW64 [0,0,0,0] [0,0,0,0]
+Bottom pulses (ns) 0=300/800 1=800/300, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+2324 single-packet RGBW64 frames, 339304 pixel checks, 1218 dark bottom frames, 0 unexpected white pairs
+Afterglow SDR
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Standard, 5874/29484 bottom whites active, WW/CW sums 70129/49207, left odd/even peak W 1.22 and neutral RGB 4.33, peak pre-limit estimate 3138 mA
+Enhanced, 5844/29484 bottom whites active, WW/CW sums 70126/49078, left odd/even peak W 1.44 and neutral RGB 4.33, peak pre-limit estimate 3138 mA
+Afterglow HDR10 code values
+Bottom pulses (ns) 0=325/975 1=675/625, modeled reset 302.5 us
+Standard, 18421/29484 bottom whites active, WW/CW sums 58952/41474, left odd/even peak W 1.00 and neutral RGB 3.44, peak pre-limit estimate 1714 mA
+Enhanced, 18387/29484 bottom whites active, WW/CW sums 58565/41073, left odd/even peak W 1.00 and neutral RGB 3.11, peak pre-limit estimate 1705 mA

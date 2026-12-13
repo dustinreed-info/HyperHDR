@@ -1,0 +1,93 @@
+[sony-probe]
+19:52:11.335 Menus  256×144   15.0 s   52.05 read/s   51.65 changed/s 782 sampled   5 identical   0 dark   0 errors   1 skipped Pack 0.76 ms avg / 36.32 ms max   •   0 submitted to engine  Sweep / RGBA  •  ≤60/s  •  CPU 29.4% of one core  •  native heap 10 MiB  Offline probe  •  No network or LED output
+19:52:26.396 Menus  384×216   15.0 s   59.95 read/s   59.95 changed/s 902 sampled   0 identical   0 dark   0 errors   0 skipped Pack 0.81 ms avg / 2.28 ms max   •   0 submitted to engine  Sweep / RGBA  •  ≤60/s  •  CPU 29.2% of one core  •  native heap 10 MiB  Offline probe  •  No network or LED output
+19:52:41.451 Menus  512×288   15.0 s   59.94 read/s   59.94 changed/s 901 sampled   0 identical   0 dark   0 errors   0 skipped Pack 0.99 ms avg / 2.80 ms max   •   0 submitted to engine  Sweep / RGBA  •  ≤60/s  •  CPU 31.0% of one core  •  native heap 10 MiB  Offline probe  •  No network or LED output
+19:52:56.496 Menus  640×360   15.0 s   59.96 read/s   59.96 changed/s 901 sampled   0 identical   0 dark   0 errors   0 skipped Pack 1.27 ms avg / 3.01 ms max   •   0 submitted to engine  Sweep / RGBA  •  ≤60/s  •  CPU 32.7% of one core  •  native heap 10 MiB  Offline probe  •  No network or LED output
+19:53:11.547 Menus  768×432   15.0 s   59.93 read/s   59.93 changed/s 901 sampled   0 identical   0 dark   0 errors   0 skipped Pack 1.61 ms avg / 3.97 ms max   •   0 submitted to engine  Sweep / RGBA  •  ≤60/s  •  CPU 34.7% of one core  •  native heap 10 MiB  Offline probe  •  No network or LED output
+[sony-engine]
+19:55:18.524 Receiving pixels 640×360   20.2 s   44.89 read/s   43.01 changed/s 904 sampled   35 identical   0 dark   0 errors   3 skipped Pack 1.44 ms avg / 5.59 ms max   •   878 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 19.2% of one core  •  native heap 7 MiB  60.6 processed/s   •   0.0 preview JPEG/s   •   125.2 DDP sent/s 861 mapped   /   0 previewed   /   185 sent   /   0 capture interpolations
+19:55:33.608 Receiving pixels 640×360   35.3 s   51.29 read/s   50.19 changed/s 1806 sampled   35 identical   0 dark   0 errors   4 skipped Pack 1.47 ms avg / 67.01 ms max   •   1780 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 22.7% of one core  •  native heap 7 MiB  60.6 processed/s   •   0.0 preview JPEG/s   •   124.3 DDP sent/s 1763 mapped   /   0 previewed   /   2070 sent   /   0 capture interpolations
+19:55:48.746 No new buffers • static picture, hidden surface or paused source 640×360   50.4 s   49.08 read/s   48.13 changed/s 2471 sampled   44 identical   11 dark   0 errors   4 skipped Pack 1.45 ms avg / 67.01 ms max   •   2445 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 23.4% of one core  •  native heap 7 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 2428 mapped   /   153 previewed   /   2537 sent   /   0 capture interpolations
+19:56:18.879 No new buffers • static picture, hidden surface or paused source 640×360   80.6 s   30.72 read/s   30.13 changed/s 2471 sampled   44 identical   11 dark   0 errors   4 skipped Pack 1.45 ms avg / 67.01 ms max   •   2445 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 15.1% of one core  •  native heap 7 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 2428 mapped   /   153 previewed   /   2537 sent   /   0 capture interpolations
+19:56:23.899 No new buffers • static picture, hidden surface or paused source 640×360   85.6 s   29.39 read/s   28.36 changed/s 2511 sampled   84 identical   51 dark   0 errors   4 skipped Pack 1.46 ms avg / 67.01 ms max   •   2485 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 14.4% of one core  •  native heap 7 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 2468 mapped   /   153 previewed   /   2537 sent   /   0 capture interpolations
+19:56:38.985 No new buffers • static picture, hidden surface or paused source 640×360   100.7 s   24.98 read/s   24.11 changed/s 2511 sampled   84 identical   51 dark   0 errors   4 skipped Pack 1.46 ms avg / 67.01 ms max   •   2485 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 12.4% of one core  •  native heap 7 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 2468 mapped   /   153 previewed   /   2537 sent   /   0 capture interpolations
+19:59:04.565 Receiving pixels 640×360   246.2 s   29.04 read/s   24.92 changed/s 7140 sampled   1003 identical   771 dark   0 errors   11 skipped Pack 1.39 ms avg / 67.01 ms max   •   7114 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 11.7% of one core  •  native heap 7 MiB  59.8 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 7097 mapped   /   337 previewed   /   2537 sent   /   0 capture interpolations
+19:59:14.600 Receiving pixels 640×360   256.3 s   30.24 read/s   26.27 changed/s 7738 sampled   1006 identical   771 dark   0 errors   12 skipped Pack 1.38 ms avg / 67.01 ms max   •   7712 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 12.4% of one core  •  native heap 7 MiB  59.8 processed/s   •   9.0 preview JPEG/s   •   0.0 DDP sent/s 7695 mapped   /   490 previewed   /   2537 sent   /   0 capture interpolations
+[hdmi-session]
+20:07:34.949 Unchanged picture 640×360   90.5 s   2.24 read/s   1.97 changed/s 202 sampled   24 identical   0 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   201 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 2.2% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 195 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:07:39.968 No new buffers • static picture, hidden surface or paused source 640×360   95.5 s   2.14 read/s   1.87 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 2.2% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:07:44.988 No new buffers • static picture, hidden surface or paused source 640×360   100.6 s   2.03 read/s   1.78 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 2.1% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:07:50.009 No new buffers • static picture, hidden surface or paused source 640×360   105.6 s   1.93 read/s   1.70 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 2.0% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:07:55.030 No new buffers • static picture, hidden surface or paused source 640×360   110.6 s   1.84 read/s   1.62 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 2.0% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:08:00.050 No new buffers • static picture, hidden surface or paused source 640×360   115.6 s   1.76 read/s   1.55 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 1.9% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:08:05.070 No new buffers • static picture, hidden surface or paused source 640×360   120.6 s   1.69 read/s   1.48 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 1.9% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:08:10.092 No new buffers • static picture, hidden surface or paused source 640×360   125.7 s   1.62 read/s   1.42 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 1.8% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:08:15.112 No new buffers • static picture, hidden surface or paused source 640×360   130.7 s   1.56 read/s   1.37 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 1.8% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+20:08:20.129 No new buffers • static picture, hidden surface or paused source 640×360   135.7 s   1.50 read/s   1.32 changed/s 203 sampled   24 identical   1 dark   0 errors   1 skipped Pack 1.56 ms avg / 14.63 ms max   •   202 submitted to engine Fixed / RGBA  •  ≤60/s  •  CPU 1.7% of one core  •  native heap 4 MiB  0.0 processed/s   •   0.0 preview JPEG/s   •   0.0 DDP sent/s 196 mapped   /   0 previewed   /   0 sent   /   0 capture interpolations
+[sony-receiver]
+2501 valid RGBW64, 0 malformed, 0 sequence gaps, 1518 changed payloads, 2501 with white, 20.001 s, 124.99 packets/s
+[pattern-preview]
+Received JPEGs 152 elapsed 5.01 (360, 640) mean 71.63012513515777 p95 255.0 top mean 159.125
+[match-sdr]
+Received JPEGs 76 elapsed 5.67 (360, 640) mean 18.639675354836744 p95 91.63157894736842 top mean 32.496101425438596
+correlation [0.9641957  0.97914943 0.98452324] indices [304, 308, 311, 327, 375, 333, 350, 353]
+[match-hdr]
+Received JPEGs 152 elapsed 5.02 (360, 640) mean 0.6224153550651803 p95 1.7828947368421053 top mean 0.00030482456140350873
+correlation [0.71950114 0.7279231  0.75376312] indices [202, 205, 290, 212, 215, 219, 222, 225, 229, 233, 235, 238, 242, 246, 249, 252]
+[match-hdr2]
+Received JPEGs 152 elapsed 5.0 (360, 640) mean 1.4492491795352096 p95 7.921052631578948 top mean 3.3554653234649123
+correlation [0.72434649 0.7417534  0.78162752] indices [296, 299, 302, 306, 309, 313, 315, 319, 322, 326, 329, 411, 250, 339, 384, 346]
+
+[sony-hdmi2-dev2]
+XR-75X90K, 640x360 fixed RGBA, 60 fps ceiling. Device log time. Counts are cumulative.
+time  state  elapsed_s  sampled  identical  dark  errors  skipped  mapped  previewed  sent
+21:35:52.075 receiving 256.1 11675 1602 19 0 2 11659 0 1970
+21:35:57.090 unchanged 261.1 11881 1627 19 0 3 11865 0 2142
+21:36:02.108 receiving 266.1 12177 1704 19 0 3 12161 0 2388
+21:36:07.123 unchanged 271.1 12227 1718 19 0 3 12211 0 2505
+21:36:12.139 silent 276.1 12228 1718 20 0 3 12212 0 2547
+21:36:17.154 silent 281.2 12228 1718 20 0 3 12212 0 2547
+21:36:22.167 silent 286.2 12228 1718 20 0 3 12212 0 2547
+21:36:27.182 silent 291.2 12228 1718 20 0 3 12212 0 2547
+21:36:32.200 silent 296.2 12228 1718 20 0 3 12212 0 2547
+21:36:37.217 silent 301.2 12228 1718 20 0 3 12212 0 2547
+21:36:42.232 silent 306.2 12228 1718 20 0 3 12212 0 2547
+21:36:47.248 silent 311.3 12228 1718 20 0 3 12212 0 2547
+21:36:52.262 silent 316.3 12228 1718 20 0 3 12212 0 2547
+21:36:57.276 silent 321.3 12228 1718 20 0 3 12212 0 2547
+21:37:02.291 silent 326.3 12228 1718 20 0 3 12212 0 2547
+21:37:07.308 silent 331.3 12228 1718 20 0 3 12212 0 2547
+21:37:12.323 silent 336.3 12228 1718 20 0 3 12212 0 2547
+21:37:17.338 silent 341.3 12228 1718 20 0 3 12212 0 2547
+21:37:22.353 silent 346.4 12228 1718 20 0 3 12212 0 2547
+21:37:27.372 silent 351.4 12228 1718 20 0 3 12212 0 2547
+21:37:32.391 silent 356.4 12228 1718 20 0 3 12212 0 2547
+21:37:37.405 silent 361.4 12228 1718 20 0 3 12212 0 2547
+21:37:42.424 silent 366.4 12228 1718 20 0 3 12212 0 2547
+21:37:47.437 silent 371.4 12228 1718 20 0 3 12212 0 2547
+21:37:52.452 silent 376.5 12228 1718 20 0 3 12212 0 2547
+21:37:57.468 silent 381.5 12228 1718 20 0 3 12212 0 2547
+21:38:02.483 silent 386.5 12228 1718 20 0 3 12212 0 2547
+21:38:07.499 silent 391.5 12228 1718 20 0 3 12212 0 2547
+21:38:12.516 silent 396.5 12228 1718 20 0 3 12212 0 2547
+21:38:17.530 silent 401.5 12228 1718 20 0 3 12212 0 2547
+21:38:22.548 silent 406.6 12228 1718 20 0 3 12212 0 2547
+21:38:27.563 silent 411.6 12228 1718 20 0 3 12212 0 2547
+21:38:32.577 silent 416.6 12228 1718 20 0 3 12212 0 2547
+21:38:37.594 silent 421.6 12228 1718 20 0 3 12212 0 2547
+21:38:42.610 silent 426.6 12228 1718 20 0 3 12212 0 2547
+21:38:47.624 silent 431.6 12228 1718 20 0 3 12212 0 2547
+21:38:52.635 silent 436.6 12228 1718 20 0 3 12212 0 2547
+21:38:57.649 silent 441.7 12228 1718 20 0 3 12212 0 2547
+21:39:02.663 silent 446.7 12228 1718 20 0 3 12212 0 2547
+21:39:07.678 silent 451.7 12228 1718 20 0 3 12212 0 2547
+21:39:12.692 silent 456.7 12228 1718 20 0 3 12212 0 2547
+21:39:17.706 silent 461.7 12228 1718 20 0 3 12212 0 2547
+21:39:22.721 silent 466.7 12229 1719 21 0 3 12212 0 2547
+21:39:27.739 silent 471.7 12229 1719 21 0 3 12212 0 2547
+21:39:32.752 silent 476.8 12229 1719 21 0 3 12212 0 2547
+21:39:37.766 silent 481.8 12229 1719 21 0 3 12212 0 2547
+21:39:42.782 silent 486.8 12229 1719 21 0 3 12212 0 2547
+21:39:47.796 silent 491.8 12229 1719 21 0 3 12212 0 2547
+21:39:52.809 silent 496.8 12229 1719 21 0 3 12212 0 2547
+21:39:57.825 silent 501.8 12229 1719 21 0 3 12212 0 2547

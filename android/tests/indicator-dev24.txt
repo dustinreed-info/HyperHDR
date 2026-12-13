@@ -1,0 +1,63 @@
+Physical onn 4K Pro, Android 14, dev24, Afterglow 1080p, bottom addresses disabled
+Selected observations. WLED rx is a controller counter. Tree sent is a local submission count.
+elapsed_s source priority processed DDP_sent tree_state tree_sent WLED_live WLED_rx format
+0.13 1 150 182 135 Streaming 164 True 83996 RGBW64
+0.65 1 150 197 155 Streaming 171 True 84017 RGBW64
+1.21 23 150 206 185 Streaming 178 True 84050 RGBW64
+1.72 23 150 221 218 Streaming 185 True 84080 RGBW64
+2.24 23 150 237 248 Streaming 192 True 84111 RGBW64
+2.75 23 150 251 279 Streaming 199 True 84142 RGBW64
+3.29 23 150 266 309 Streaming 206 True 84172 RGBW64
+3.8 23 150 281 317 Streaming 213 True 84178 RGBW64
+4.32 23 150 296 348 Streaming 220 True 84208 RGBW64
+4.84 23 150 311 378 Streaming 227 True 84238 RGBW64
+5.41 23 150 326 409 Streaming 234 True 84271 RGBW64
+5.93 23 150 343 442 Streaming 240 True 84302 RGBW64
+Player totals at handoff: 173 grids, 139 changed, 2 dark or isolated, 0 rejected, 169 submitted
+Netflix playing again: unchanged 173 grids, indicator only, source 22, priority 255
+Twinkly waiting for picture, WLED not live. No physical color or brightness measurement.
+
+Android 14 emulator, signed engine build, local 960x540 SDR Afterglow, file output
+0.02 s, input 23 priority 150
+0.45 s, input 1 priority 150
+3.45 s, input 4 priority 255
+6.92 s, input 23 priority 150
+37.42 s, input 1 priority 150
+Zone observations 142 mapped count delta across interval 792
+Projection resumed with file output and no reported network LED submissions.
+
+Android 13 disposable player fixture with synthetic grids and local receivers only
+Priority 255 DDP 0 tree None sent None misses None
+Priority 150 DDP 3 tree None sent None misses None
+Priority 150 DDP 80 tree None sent None misses None
+Priority 150 DDP 121 tree Streaming sent 5 misses 0
+Priority 150 DDP 272 tree Streaming sent 39 misses 2
+Authenticated preview received 540 positions and 540 RGB commands
+Priority 255 DDP 304 tree Waiting for picture sent 61 misses 2
+Indicator-only state 22, priority 255, no new WLED or tree frames
+Priority 150 DDP 371 tree Streaming sent 67 misses 2
+Changing synthetic video grids resumed RGBW64 and tree output, state 23
+Priority 255 DDP 409 tree Waiting for picture sent 80 misses 2
+Withheld grid expired, returned to indicator-only state 22
+Priority 150 DDP 490 tree Streaming sent 86 misses 2
+Visible pattern resumed both outputs within the same sharing session
+Priority 255 DDP 681 tree Waiting for picture sent 123 misses 2
+Priority 255 DDP 681 tree Waiting for picture sent 123 misses 2
+Shutdown DDP tail 0
+Priority 255 DDP 681 tree Waiting for picture sent 123 misses 2
+Priority 150 DDP 742 tree Streaming sent 130 misses 2
+Priority 150 DDP 804 tree Disabled sent None misses None
+Validated tree frames 132 malformed 0 ['rt', 'off', 'rt', 'off', 'rt', 'off', 'rt', 'off']
+Priority 150 DDP 0 tree Preview only sent 132 misses 0
+Calculated 540 RGB commands with no new tree requests or packets
+Emulator file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+834 valid RGBW64, 0 malformed, 0 sequence gaps, 819 changed payloads, 798 with white, 19.259 s, 43.25 packets/s

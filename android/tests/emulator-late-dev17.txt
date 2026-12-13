@@ -1,0 +1,33 @@
+Android 13 x86_64 emulator, two disposable packages using file outputs.
+TV fixture on dev16 throughout. Delayed every seventh positive player reply by 480 ms.
+Columns are TV then player when paired, each showing Android state and priority.
+
+dev16 player, expected failure
+Stationary screen before switch (1, 150)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+RuntimeError: Stationary menu lost output after 0.88s, player (15, 255)
+
+dev17 candidate player
+Stationary screen before switch (1, 150)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 10 seconds 47 checks 10 new mappings
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+Stationary menu held 10 seconds 47 checks 10 new mappings
+no input confirmation ((21, 255), (15, 255))
+still after reconnect ((14, 255), (1, 150))
+Stationary menu held 7 seconds 32 checks 7 new mappings
+standby on menu ((2, 255), (2, 255))
+still after wake ((14, 255), (1, 150))
+Stationary menu held 7 seconds 33 checks 10 new mappings
+
+dev17 input failures and denial
+initial ((14, 255), (1, 150))
+incomplete ((21, 255), (15, 255))
+recovered after incomplete ((14, 255), (1, 150))
+empty-input ((21, 255), (15, 255))
+recovered after empty-input ((14, 255), (1, 150))
+access denied ((17, 255), (15, 255))
+Denial remained terminal

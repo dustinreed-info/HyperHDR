@@ -40,6 +40,8 @@ private:
 	int		_warlsStreamPort;
 	bool	_useDdp;
 	bool _useWledTimeout = false;
+	bool _wledStreamOnly = false;
+	std::atomic<int> _handoffMs{0};
 	FrameIntervals _submissions;
 	std::atomic<uint32_t> _sent{0}, _errors{0};
 	QJsonObject outputStats() const override;

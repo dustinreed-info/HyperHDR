@@ -363,6 +363,7 @@
 							</defs>
 						</svg>
 						<div id="leds_canvas"></div>
+						<canvas id="tree_canvas" hidden aria-label="Twinkly submitted colors" style="position:absolute;right:10px;top:10px;z-index:99999;border-left:1px solid #273743"></canvas>
 					</div>
 					<div data-role="footer" style="text-align: center;">
 						<div id="leds_rates" style="width:100%;min-height:1.5em;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.4"></div>
@@ -385,6 +386,7 @@
 							<option value="unicolor_mean">Live · Unicolor</option>
 						</select>
 						<button type="button" class="btn btn-sm btn-primary" id="ice_open" title="Compare and calibrate ICE engines" hidden>ICE A/B</button>
+						<button type="button" class="btn btn-sm btn-secondary" id="tree_toggle" aria-pressed="false" title="Show submitted tree colors with display gain" hidden>Tree</button>
 						<button type="button" class="btn btn-success btn-sm" id="leds_toggle"><svg data-src="svg/button_bulb.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_1">Show LEDs</span></button>
 						<button type="button" class="btn btn-danger btn-sm" id="leds_toggle_num"><svg data-src="svg/light_source_show_numbers.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_2">LEDs number</span></button>
 						<button type="button" class="btn btn-danger btn-sm" id="leds_toggle_live_video"><svg data-src="svg/button_play.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_3">Live video</span></button>

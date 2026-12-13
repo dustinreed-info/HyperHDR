@@ -77,6 +77,14 @@
 			"options": { "dependencies": { "useDdp": true } },
 			"propertyOrder": 6.6
 		},
+		"wledStreamOnly": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledStreamOnly",
+			"default": false,
+			"options": { "dependencies": { "useDdp": true, "useWledTimeout": true } },
+			"propertyOrder": 6.7
+		},
 		"enable_ice_rgbw": {
 			"type": "boolean",
 			"format": "checkbox",
@@ -172,6 +180,120 @@
 				}
 			},
 			"propertyOrder": 12
+		},
+		"twinklyEnabled": {
+			"type": "boolean",
+			"title": "twinklyEnabled",
+			"default": false,
+			"propertyOrder": 13,
+			"format": "checkbox"
+		},
+		"twinklyHost": {
+			"type": "string",
+			"title": "twinklyHost",
+			"default": "",
+			"propertyOrder": 14,
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyMac": {
+			"type": "string",
+			"title": "twinklyMac",
+			"default": "",
+			"propertyOrder": 15,
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyStyle": {
+			"type": "string",
+			"title": "twinklyStyle",
+			"default": "Cinematic",
+			"propertyOrder": 16,
+			"enum": [
+				"Cinematic",
+				"Spatial",
+				"Festive"
+			],
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyBrightness": {
+			"type": "integer",
+			"title": "twinklyBrightness",
+			"default": 20,
+			"propertyOrder": 17,
+			"format": "stepper",
+			"minimum": 1,
+			"maximum": 50,
+			"step": 1,
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyFps": {
+			"type": "integer",
+			"title": "twinklyFps",
+			"default": 14,
+			"propertyOrder": 18,
+			"format": "stepper",
+			"minimum": 1,
+			"maximum": 30,
+			"step": 1,
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyAngle": {
+			"type": "integer",
+			"title": "twinklyAngle",
+			"default": 0,
+			"propertyOrder": 19,
+			"format": "stepper",
+			"minimum": -180,
+			"maximum": 180,
+			"step": 5,
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyMirrorX": {
+			"type": "boolean",
+			"title": "twinklyMirrorX",
+			"default": false,
+			"propertyOrder": 20,
+			"format": "checkbox",
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
+		},
+		"twinklyOffOnIdle": {
+			"type": "boolean",
+			"title": "twinklyOffOnIdle",
+			"default": false,
+			"propertyOrder": 21,
+			"format": "checkbox",
+			"options": {
+				"dependencies": {
+					"twinklyEnabled": true
+				}
+			}
 		}
 	},
 	"additionalProperties": true

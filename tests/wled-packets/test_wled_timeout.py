@@ -9,7 +9,12 @@ driver = root / 'sources/led-drivers/net/DriverNetWled.cpp'
 schema = json.loads((root / 'sources/led-drivers/schemas/schema-wled.json').read_text())
 option = schema['properties']['useWledTimeout']
 assert option['default'] is False and option['options']['dependencies'] == {'useDdp': True}
+stream = schema['properties']['wledStreamOnly']
+assert stream['default'] is False
+assert stream['options']['dependencies'] == {'useDdp': True, 'useWledTimeout': True}
 source = driver.read_text()
+helper = source.index('int wledHandoffMs(')
+helper_end = source.index('\n\t}', helper) + 3
 start = source.index('QString DriverNetWled::getOnOffRequest(')
 end = source.index('\n}', start) + 2
 harness = """
@@ -23,8 +28,19 @@ struct DriverNetWled {
     QJsonDocument _configBackup;
     QString getOnOffRequest(bool isOn) const;
 };
-""" + source[start:end] + """
+""" + source[helper:helper_end] + source[start:end] + """
 int main() {
+    auto handoff = [](QJsonValue enabled, QJsonValue timeout) {
+        QJsonObject live{{"en", enabled}, {"timeout", timeout}};
+        return wledHandoffMs(QJsonObject{{"if", QJsonObject{{"live", live}}}});
+    };
+    assert(wledHandoffMs({}) == 0);
+    assert(handoff(false, 25) == 0);
+    assert(handoff("true", 25) == 0);
+    assert(handoff(true, "25") == 0);
+    assert(handoff(true, 25.5) == 0);
+    for (int t : {-1, 0, 650, 651}) assert(handoff(true, t) == 0);
+    for (int t : {1, 25, 649}) assert(handoff(true, t) == t * 100);
     DriverNetWled driver;
     for (bool timeout : {false, true})
         for (bool brightness : {false, true})
@@ -52,3 +68,4 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['g++', '-std=c++20', '-fPIC', '-o', exe, '-x', 'c++', '-', *flags], input=harness, text=True, check=True)
     subprocess.run([exe], check=True)
 print('All 8 combinations of timeout, brightness override and original state restoration passed.')
+print('12 stream-only timeout cases passed, including disabled, missing and indefinite values.')

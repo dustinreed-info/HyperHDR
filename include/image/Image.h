@@ -22,6 +22,9 @@ public:
 
 	bool setBufferCacheSize() const;
 
+	// Producers may reuse a buffer only after all queued consumers release their copies.
+	bool hasExclusiveStorage() const { return _sharedData.use_count() == 1; }
+
 	bool checkSignal(int x, int y, int r, int g, int b, int tolerance);
 
 	void fastBox(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint8_t r, uint8_t g, uint8_t b);

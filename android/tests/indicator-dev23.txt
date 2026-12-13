@@ -1,0 +1,45 @@
+Android 13 disposable player fixture and local receivers only
+Priority 255 DDP 0 tree None sent None misses None
+Priority 150 DDP 6 tree None sent None misses None
+Priority 150 DDP 84 tree None sent None misses None
+Priority 150 DDP 109 tree Streaming sent 5 misses 0
+Priority 150 DDP 240 tree Streaming sent 39 misses 2
+Authenticated preview received 540 positions and 540 RGB commands
+Priority 255 DDP 267 tree Waiting for picture sent 60 misses 2
+Indicator-only state 22, priority 255, no new WLED or tree frames
+Priority 150 DDP 331 tree Streaming sent 66 misses 2
+Changing synthetic video grids resumed RGBW64 and tree output, state 23
+Priority 255 DDP 363 tree Waiting for picture sent 79 misses 2
+Withheld grid expired, returned to indicator-only state 22
+Priority 150 DDP 419 tree Streaming sent 85 misses 2
+Visible pattern resumed both outputs within the same sharing session
+Priority 255 DDP 519 tree Waiting for picture sent 95 misses 2
+Priority 255 DDP 519 tree Waiting for picture sent 95 misses 2
+Shutdown DDP tail 0
+Priority 255 DDP 519 tree Waiting for picture sent 95 misses 2
+Priority 150 DDP 623 tree Streaming sent 105 misses 2
+Priority 150 DDP 639 tree Disabled sent None misses None
+Validated tree frames 106 malformed 0 ['rt', 'off', 'rt', 'off', 'rt', 'off', 'rt', 'off']
+Priority 150 DDP 0 tree Preview only sent 106 misses 0
+Calculated 540 RGB commands with no new tree requests or packets
+Emulator file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+645 valid RGBW64, 0 malformed, 0 sequence gaps, 635 changed payloads, 629 with white, 14.675 s, 43.88 packets/s
+
+Host C++ with ASan and UBSan, SDR then HDR10
+Indicator and isolated scene pixels passed at five resolutions and two strides
+390 Afterglow frames identical to decoded RGB source
+390 Afterglow frames identical to decoded RGB source
+RGBA stride, bounds, duplicate, darkness and channel tests passed
+
+Host Java model grids from decoded SDR then HDR10 traces
+390 model grids, 224640 zones checked, 307 changing, 69 dark or isolated, 312 eligible
+390 model grids, 224640 zones checked, 310 changing, 65 dark or isolated, 316 eligible

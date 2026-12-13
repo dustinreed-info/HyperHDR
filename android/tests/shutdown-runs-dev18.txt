@@ -1,0 +1,70 @@
+Transition change only
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (1, 150, 6)
+Capture, priority, local DDP submissions (2, 255, 103)
+Capture, priority, local DDP submissions (2, 255, 103)
+Capture, priority, local DDP submissions (2, 255, 103)
+Capture, priority, local DDP submissions (1, 150, 216)
+Original file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+283 valid RGBW64, 0 malformed, 0 sequence gaps, 266 changed payloads, 247 with white, 8.073 s, 34.93 packets/s
+
+Final candidate run 1
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (1, 150, 2)
+Capture, priority, local DDP submissions (2, 255, 103)
+Capture, priority, local DDP submissions (2, 255, 103)
+Capture, priority, local DDP submissions (2, 255, 103)
+Capture, priority, local DDP submissions (1, 150, 216)
+Original file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+276 valid RGBW64, 0 malformed, 0 sequence gaps, 262 changed payloads, 252 with white, 8.249 s, 33.34 packets/s
+
+Final candidate run 2
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (1, 150, 9)
+Capture, priority, local DDP submissions (2, 255, 95)
+Capture, priority, local DDP submissions (2, 255, 95)
+Capture, priority, local DDP submissions (2, 255, 95)
+Capture, priority, local DDP submissions (1, 150, 211)
+Original file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+273 valid RGBW64, 0 malformed, 0 sequence gaps, 258 changed payloads, 253 with white, 8.583 s, 31.69 packets/s
+
+Final candidate run 3
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (0, 255, 0)
+Capture, priority, local DDP submissions (1, 150, 8)
+Capture, priority, local DDP submissions (2, 255, 110)
+Capture, priority, local DDP submissions (2, 255, 110)
+Capture, priority, local DDP submissions (2, 255, 110)
+Capture, priority, local DDP submissions (1, 150, 223)
+Original file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+285 valid RGBW64, 0 malformed, 0 sequence gaps, 270 changed payloads, 252 with white, 8.881 s, 31.98 packets/s

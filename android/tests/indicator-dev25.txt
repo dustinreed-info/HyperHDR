@@ -1,0 +1,47 @@
+Dev25   •   Android 13 SDK emulator x86_64   •   Synthetic data and loopback only
+
+DRGB input
+Before preview 150 24 35 Streaming 18 35
+Capture 36 width 32 height 18
+Preview sources {24: 47} JPEGs 46 sent 82
+After preview 150 24 82 Streaming 46 82
+21324 input packets 82 JPEGs 46 DDP sent 174 tree sent 46 source 24, priority 150
+Tree frames received 40 idle after 0.782 s, source 25, priority 255
+Recovered on fresh colors and stopped again with no projection
+271 valid RGBW64, 0 malformed, 0 sequence gaps, 265 changed payloads, 267 with white, 6.058 s, 44.57 packets/s
+
+DreamScreen input
+DreamScreen subscription reply verified
+Before preview 150 24 34 Streaming 18 34
+Capture 35 width 32 height 18
+Preview sources {24: 48} JPEGs 47 sent 82
+After preview 150 24 82 Streaming 46 82
+8888 input packets 82 JPEGs 47 DDP sent 175 tree sent 46 source 24, priority 150
+Tree frames received 40 idle after 0.781 s, source 25, priority 255
+Recovered on fresh colors and stopped again with no projection
+282 valid RGBW64, 0 malformed, 0 sequence gaps, 273 changed payloads, 278 with white, 6.804 s, 41.30 packets/s
+
+Paired simulation without projection, (state, priority) for TV then player
+active ((14, 255), (24, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (24, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (24, 150))
+standby with incoming packets ((2, 255), (2, 255))
+automatic wake ((14, 255), (24, 150))
+sender stopped ((14, 255), (25, 255))
+
+Paired transition with approved emulator projection
+before external colors ((14, 255), (1, 150))
+active ((14, 255), (24, 150))
+edge ownership during sharing ((14, 255), (24, 150))
+sender stopped, sharing resumed ((14, 255), (1, 150))
+
+Existing projection regression, no edge sender
+Indicator-only state 22, priority 255, no new WLED or tree frames
+Changing synthetic video grids resumed RGBW64 and tree output, state 23
+Withheld grid expired, returned to indicator-only state 22
+Visible pattern resumed both outputs within the same sharing session
+Validated tree frames 109 malformed 0 ['rt', 'off', 'rt', 'off', 'rt', 'off', 'rt', 'off']
+Emulator file output restored.
+684 valid RGBW64, 0 malformed, 0 sequence gaps, 674 changed payloads, 659 with white, 15.074 s, 45.31 packets/s

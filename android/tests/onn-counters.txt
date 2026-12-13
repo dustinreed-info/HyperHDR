@@ -1,0 +1,35 @@
+# window,elapsed_s,sampled,identical,dark,errors,skipped,changed_per_s
+probe-pattern,15.125,906,0,0,0,0,59.9
+probe-1080p,20.104,1073,395,0,0,0,33.72
+probe-avc-no-video,20.083,19,19,0,0,0,0.0
+probe-hdr-no-video,20.081,20,20,0,0,0,0.0
+probe-hevc,25.113,1365,330,0,0,6,41.21
+engine-hevc,25.373,1329,339,0,0,11,39.02
+engine-after-clip,45.52,1364,0,0,0,0,29.96
+engine-after-remap,176.504,4799,251,0,0,12,25.77
+
+# Local clock and cumulative counts from one run per app. Use differences, not the cumulative rates, to time individual clips.
+[probe-pattern]
+16:28:31.868 640×360   70.5 s   7.56 read/s   6.74 changed/s 531 sampled   56 identical   0 dark   0 errors   2 skipped
+16:28:46.993 640×360   85.6 s   16.80 read/s   16.12 changed/s 1437 sampled   56 identical   0 dark   0 errors   2 skipped
+[probe-1080p]
+16:31:17.748 640×360   236.4 s   9.54 read/s   8.45 changed/s 2250 sampled   252 identical   0 dark   0 errors   5 skipped
+16:31:37.852 640×360   256.5 s   12.97 read/s   10.43 changed/s 3323 sampled   647 identical   0 dark   0 errors   5 skipped
+[probe-avc-no-video]
+16:31:52.918 640×360   271.6 s   13.55 read/s   10.99 changed/s 3674 sampled   690 identical   0 dark   0 errors   5 skipped
+16:32:13.001 640×360   291.7 s   12.68 read/s   10.23 changed/s 3693 sampled   709 identical   0 dark   0 errors   5 skipped
+[probe-hdr-no-video]
+16:32:28.075 640×360   306.7 s   12.31 read/s   9.83 changed/s 3770 sampled   755 identical   0 dark   0 errors   5 skipped
+16:32:48.156 640×360   326.8 s   11.61 read/s   9.23 changed/s 3790 sampled   775 identical   0 dark   0 errors   5 skipped
+[probe-hevc]
+16:33:08.232 640×360   346.9 s   11.31 read/s   8.94 changed/s 3920 sampled   818 identical   0 dark   0 errors   5 skipped
+16:33:33.345 640×360   372.0 s   14.24 read/s   11.12 changed/s 5285 sampled   1148 identical   0 dark   0 errors   11 skipped
+[engine-hevc]
+16:42:31.833 640×360   30.4 s   7.47 read/s   5.50 changed/s 226 sampled   59 identical   0 dark   0 errors   1 skipped
+16:42:57.206 640×360   55.8 s   28.11 read/s   20.75 changed/s 1555 sampled   398 identical   0 dark   0 errors   12 skipped
+[engine-after-clip]
+16:44:18.131 640×360   136.7 s   23.95 read/s   14.45 changed/s 3256 sampled   1281 identical   0 dark   0 errors   17 skipped
+16:45:03.651 640×360   182.2 s   25.45 read/s   18.33 changed/s 4620 sampled   1281 identical   0 dark   0 errors   17 skipped
+[engine-after-remap]
+16:50:01.444 640×360   480.0 s   28.26 read/s   25.55 changed/s 13545 sampled   1282 identical   0 dark   0 errors   18 skipped
+16:52:57.948 640×360   656.5 s   27.99 read/s   25.61 changed/s 18344 sampled   1533 identical   0 dark   0 errors   30 skipped

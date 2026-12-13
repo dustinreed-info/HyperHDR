@@ -1,0 +1,47 @@
+Dev13 emulator fixture, file outputs. Selected checks from an in-place upgrade and reboot.
+Each pair of numbers is (Android capture state, priority), TV first then player.
+
+Idle after upgrade
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+
+Existing grant
+ValueError: Stop Android sharing before pairing
+Stationary screen before switch (3, 255)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+resume ((14, 255), (1, 150))
+Player released after TV process loss
+Player recovered after restarting the TV fixture
+
+Reboot, no grant
+Emulator boot id changed
+Both auto-started
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+
+After new grant
+Stationary screen before switch (3, 255)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+
+Android sharing stopped
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))

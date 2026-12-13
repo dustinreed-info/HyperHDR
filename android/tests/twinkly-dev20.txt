@@ -1,0 +1,86 @@
+Android emulator with synthetic receivers
+Priority 255 DDP 0 tree None sent None misses None
+Priority 150 DDP 3 tree None sent None misses None
+Priority 150 DDP 90 tree None sent None misses None
+Priority 150 DDP 115 tree Streaming sent 5 misses 0
+Priority 150 DDP 242 tree Streaming sent 39 misses 1
+Authenticated preview received 540 positions and 540 RGB commands
+Priority 255 DDP 292 tree Waiting for picture sent 52 misses 1
+Priority 255 DDP 292 tree Waiting for picture sent 52 misses 1
+Priority 150 DDP 395 tree Streaming sent 62 misses 1
+Priority 150 DDP 411 tree Disabled sent None misses None
+Validated tree frames 63 malformed 0 ['rt', 'movie', 'rt', 'movie']
+Priority 150 DDP 0 tree Preview only sent 63 misses 0
+Calculated 540 RGB commands with no new tree requests or packets
+Emulator file output restored.
+Loopback receiver ready
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+PUT {"on":true}
+PUT {"bri":230,"bs":0,"live":false,"nl":{"on":false},"on":false,"ps":-1,"transition":7,"tt":0}
+416 valid RGBW64, 0 malformed, 0 sequence gaps, 414 changed payloads, 405 with white, 8.497 s, 48.84 packets/s
+
+Host loopback
+test_bad_layout_falls_back (__main__.TreeTests.test_bad_layout_falls_back) ... ok
+test_blank_scene (__main__.TreeTests.test_blank_scene) ... ok
+test_busy_tree_unchanged (__main__.TreeTests.test_busy_tree_unchanged) ... ok
+test_delayed_movie_restore (__main__.TreeTests.test_delayed_movie_restore) ... ok
+test_device_mismatch (__main__.TreeTests.test_device_mismatch) ... ok
+test_festive_rgbw (__main__.TreeTests.test_festive_rgbw) ... ok
+test_group_rejected (__main__.TreeTests.test_group_rejected) ... ok
+test_lost_reads_before_and_after_restore (__main__.TreeTests.test_lost_reads_before_and_after_restore) ... ok
+test_manual_change (__main__.TreeTests.test_manual_change) ... ok
+test_manual_selection_during_refresh (__main__.TreeTests.test_manual_selection_during_refresh) ... ok
+test_off_restore (__main__.TreeTests.test_off_restore) ... ok
+test_pause (__main__.TreeTests.test_pause) ... ok
+test_persistent_movie_mismatch (__main__.TreeTests.test_persistent_movie_mismatch) ... ok
+test_realtime_poll_recovers (__main__.TreeTests.test_realtime_poll_recovers) ... ok
+test_repeated_rejection_stops (__main__.TreeTests.test_repeated_rejection_stops) ... ok
+test_spatial (__main__.TreeTests.test_spatial) ... ok
+test_tree_rate_and_restoration (__main__.TreeTests.test_tree_rate_and_restoration) ... ok
+test_unauthorized_refresh_before_restore (__main__.TreeTests.test_unauthorized_refresh_before_restore) ... ok
+test_unknown_firmware (__main__.TreeTests.test_unknown_firmware) ... ok
+test_unknown_ownership_never_writes (__main__.TreeTests.test_unknown_ownership_never_writes) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 23.481s
+
+OK
+
+Status checks with real tree, no mode or LED writes
+2076 ms same 1 misses 0 renewals 0
+4414 ms same 1 misses 1 renewals 1
+6434 ms same 1 misses 1 renewals 1
+8465 ms same 1 misses 1 renewals 1
+10516 ms same 1 misses 1 renewals 1
+12542 ms same 1 misses 1 renewals 1
+14573 ms same 1 misses 1 renewals 1
+16597 ms same 1 misses 1 renewals 1
+18634 ms same 1 misses 1 renewals 1
+20676 ms same 1 misses 1 renewals 1
+22736 ms same 1 misses 1 renewals 1
+24779 ms same 1 misses 1 renewals 1
+26823 ms same 1 misses 1 renewals 1
+28873 ms same 1 misses 1 renewals 1
+30929 ms same 1 misses 1 renewals 1
+33181 ms same 1 misses 2 renewals 2
+35213 ms same 1 misses 2 renewals 2
+37261 ms same 1 misses 2 renewals 2
+39305 ms same 1 misses 2 renewals 2
+41364 ms same 1 misses 2 renewals 2
+43420 ms same 1 misses 2 renewals 2
+45462 ms same 1 misses 2 renewals 2
+47521 ms same 1 misses 2 renewals 2
+49568 ms same 1 misses 2 renewals 2
+51617 ms same 1 misses 2 renewals 2
+53641 ms same 1 misses 2 renewals 2
+55695 ms same 1 misses 2 renewals 2
+57739 ms same 1 misses 2 renewals 2
+59788 ms same 1 misses 2 renewals 2
+61859 ms same 1 misses 2 renewals 2
+64138 ms same 1 misses 3 renewals 3
+66159 ms same 1 misses 3 renewals 3
+68199 ms same 1 misses 3 renewals 3
+70250 ms same 1 misses 3 renewals 3
+72284 ms same 1 misses 3 renewals 3
+74332 ms same 1 misses 3 renewals 3

@@ -1,0 +1,81 @@
+Android 13 x86-64 emulator, paired disposable packages, file outputs.
+Each tuple is (Android capture state, priority). TV first, then player.
+The delayed-unlock fixtures report locked for 2.5 s after screen events.
+
+dev13 with simulated delayed unlock (expected reproduction of failed resume)
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+RuntimeError: resume got ((2, 255), (2, 255))
+
+dev14 after in-place update, no projection
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+
+dev14 with simulated delayed unlock
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+Both controllers paused during delayed unlock
+standby ((2, 255), (2, 255))
+Both controllers paused during delayed unlock
+resume ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+standby ((2, 255), (2, 255))
+Both controllers paused during delayed unlock
+wake on other input ((7, 255), (15, 255))
+reselected after wake ((14, 255), (1, 150))
+Player released after TV process loss
+Player recovered after restarting the TV fixture
+
+dev14 ordinary fixture after replacement, no projection
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+
+dev14 ordinary screen events
+Stationary screen before switch (3, 255)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+active ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+active ((14, 255), (1, 150))
+offline ((21, 255), (15, 255))
+active ((14, 255), (1, 150))
+Slow route held
+standby ((2, 255), (2, 255))
+resume ((14, 255), (1, 150))
+Player released after TV process loss
+Player recovered after restarting the TV fixture
+
+dev14 full reboot of the emulator
+Emulator boot id changed
+Both auto-started
+Android projection after boot: null
+idle active ((20, 255), (19, 255))
+idle other ((7, 255), (19, 255))
+idle offline ((21, 255), (19, 255))
+idle active ((20, 255), (19, 255))
+
+Earlier dev14 build before the startup sampling change, post-boot static reattachment failure
+No new buffers • static picture, hidden surface or paused source 640×360   5.0 s   0.40 read/s   0.20 changed/s 1 sampled   0 identical   1 dark   0 errors   1 skipped Pack 2.58 ms avg / 2.58 ms max
+
+After fresh player consent on the emulator
+Stationary screen before switch (3, 255)
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))
+other ((7, 255), (15, 255))
+still image reattached ((14, 255), (1, 150))

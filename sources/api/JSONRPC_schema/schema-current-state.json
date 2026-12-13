@@ -10,7 +10,7 @@
 		"subcommand" : {
 			"type" : "string",
 			"required" : true,
-			"enum" : ["average-color", "ambilight", "ice"]
+			"enum" : ["average-color", "ambilight", "ice", "twinkly"]
 		},
 		"tan" : {
 			"type" : "integer"

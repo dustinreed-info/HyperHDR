@@ -1,3 +1,4 @@
+#include <utils/AndroidCapture.h>
 #include <QTcpSocket>
 #include <QThreadPool>
 #include <QTimer>
@@ -121,6 +122,9 @@ void WebSocketClient::pumpPreview()
 					_socket->abort();
 					return;
 				}
+#ifdef __ANDROID__
+				++AndroidCapture::previewed;
+#endif
 			}
 		}
 		session.storage = std::move(work->jpeg);

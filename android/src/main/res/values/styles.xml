@@ -1,0 +1,8 @@
+<resources>
+    <style name="TV" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#0D1220</item>
+        <item name="android:colorAccent">#61E5C0</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

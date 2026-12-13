@@ -4,6 +4,12 @@ if (WIN32)
 	generate_win_rc_file(hyperhdr)
 endif()
 
+if(ANDROID)
+	add_library(hyperhdr SHARED HyperHdrDaemon.h HyperHdrDaemon.cpp
+		${CMAKE_SOURCE_DIR}/android/native/Engine.cpp)
+	target_include_directories(hyperhdr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+	target_link_libraries(hyperhdr log)
+else()
 add_executable(hyperhdr
 	HyperHdrDaemon.h
 	SystrayHandler.h
@@ -12,6 +18,8 @@ add_executable(hyperhdr
 	main.cpp
 	${hyperhdr_WIN_RC_PATH}
 )
+
+endif()
 
 # promote hyperhdr as GUI app
 if (WIN32)
@@ -48,7 +56,7 @@ target_link_libraries(hyperhdr
 
 if (WIN32 OR APPLE)
 	target_link_libraries(hyperhdr systray-widget)
-else()
+elseif(NOT ANDROID)
 	install(TARGETS systray-widget
 		LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 		PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
@@ -144,7 +152,7 @@ endif ()
 if (APPLE) # macOS
 	include(${OUR_CMAKE_MODULES}/../installer_macos.cmake)
 	InstallerMacOS("hyperhdr")
-elseif (NOT WIN32) # Linux
+elseif (NOT WIN32 AND NOT ANDROID) # Linux
 
 	if(ENABLE_DEPENDENCY_PACKAGING)
 		set(rpath_libs_dir "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr:$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr/external:$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr/external/plugins")

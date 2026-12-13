@@ -1,0 +1,139 @@
+{
+  "engine": "enhanced",
+  "mode": "auto",
+  "profiles": {
+    "base": {
+      "enhanced": {
+        "intensity": 1.8,
+        "reserve": 0,
+        "shadows": 1,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      },
+      "standard": {
+        "intensity": 1.8,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "dolby": {
+      "enhanced": {
+        "intensity": 1.8,
+        "reserve": 0,
+        "shadows": 1,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      },
+      "standard": {
+        "intensity": 1.8,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "game": {
+      "enhanced": {
+        "intensity": 1.8,
+        "reserve": 0,
+        "shadows": 1,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      },
+      "standard": {
+        "intensity": 1.8,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "hdr10": {
+      "enhanced": {
+        "intensity": 1.8,
+        "reserve": 0,
+        "shadows": 1,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      },
+      "standard": {
+        "intensity": 1.8,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "hlg": {
+      "enhanced": {
+        "intensity": 1.8,
+        "reserve": 0,
+        "shadows": 1,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      },
+      "standard": {
+        "intensity": 1.8,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "sdr": {
+      "enhanced": {
+        "intensity": 1.8,
+        "reserve": 0,
+        "shadows": 1,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      },
+      "standard": {
+        "intensity": 1.8,
+        "threshold": 0,
+        "white": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  "version": 1
+}

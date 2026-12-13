@@ -25,6 +25,7 @@
 *  SOFTWARE.
  */
 
+#include <utils/AndroidCapture.h>
 #ifndef PCH_ENABLED
 	#include <QTimer>
 	#include <QCoreApplication>
@@ -266,6 +267,9 @@ void HyperHdrDaemon::instanceStateChangedHandler(InstanceState state, quint8 /*i
 
 void HyperHdrDaemon::freeObjects()
 {
+#ifdef __ANDROID__
+	AndroidCapture::bind(nullptr);
+#endif
 	Info(_log, "Cleaning up HyperHdr before quit [preparing]");
 
 	emit GlobalSignals::getInstance()->SignalMqttLastWill(QString(), QStringList());
@@ -339,6 +343,9 @@ void HyperHdrDaemon::startNetworkServices()
 
 	FlatBuffersServer* _flatBufferServer = new FlatBuffersServer(_netOrigin, getSetting(settings::type::FLATBUFSERVER), _rootPath);
 	_flatBufferServer->moveToThread(_flatProtoThread);
+#ifdef __ANDROID__
+	AndroidCapture::bind(_flatBufferServer);
+#endif
 	flatProtoThreadClients.push_back(_flatBufferServer);
 	if (_videoGrabber == nullptr)
 	{

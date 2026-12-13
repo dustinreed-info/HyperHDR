@@ -321,6 +321,10 @@ void LedDevice::stop()
 
 void LedDevice::disable()
 {
+#ifdef __ANDROID__
+	// A pending reconnect must not take over the strip after the source expired.
+	stopRetryTimer();
+#endif
 	Debug(_log, "Disable the device");	
 	disableDevice(true);
 }

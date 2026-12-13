@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="${applicationId}.permission.SEND_VIDEO_ZONES" android:protectionLevel="signature"/>
+    <uses-permission android:name="${applicationId}.permission.SEND_VIDEO_ZONES"/>
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="android.permission.READ_COLOR_ZONES"/>
+    <application android:label="@string/app_name" android:theme="@style/TV" android:icon="@drawable/icon"
+        android:banner="@drawable/banner" android:allowBackup="false" android:dataExtractionRules="@xml/no_backups" android:usesCleartextTraffic="false">
+        <activity android:name=".Dashboard" android:screenOrientation="landscape" android:exported="true" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".Capture" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".PlayerZoneService" android:exported="true"
+            android:permission="${applicationId}.permission.SEND_VIDEO_ZONES"/>
+    </application>
+</manifest>
