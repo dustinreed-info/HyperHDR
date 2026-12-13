@@ -102,5 +102,29 @@ async function tick() {
   assert.equal(decodes,3);
   assert.equal(alive,0);
   assert.equal(callbacks.size,0);
+  // A decoder that needs three refreshes per JPEG should skip compressed
+  // samples before doing the work, without starving the canvas under load.
+  let finish, slowDecodes = 0;
+  const slowDraws = [];
+  const slow = new PreviewBuffer(blob=>new Promise(resolve=>{
+    ++slowDecodes;
+    finish = () => { finish = null;resolve({id:blob.id}); };
+  }), ({bitmap,meta})=>{
+    assert.equal(bitmap.id,meta.id);
+    slowDraws.push({now,delay:now-meta.clockUs/1000});
+  });
+  for (let i=0; i<300; ++i) {
+    now += 1000/60;
+    if (i%3 === 0 && finish) { finish();await flush(); }
+    slow.push({blob:{id:i,size:16000},meta:{id:i,clockUs:now*1000}});
+    await tick();
+  }
+  slow.reset();
+  if (finish) finish();
+  await flush();
+  console.log("50 ms decoder",slowDraws.length,"paints, worst delay",Math.round(Math.max(...slowDraws.map(f=>f.delay))),"ms");
+  assert(slowDraws.length>85 && slowDecodes<=101);
+  assert(Math.max(...slowDraws.map(f=>f.delay))<235);
+  assert.equal(callbacks.size,0);
   console.log('Smooth preview passed 600 timed samples, 60 still overlays, bounded overload, reset, decoder failure and clock restart');
 })().catch(e=>{console.error(e);process.exitCode=1;});
