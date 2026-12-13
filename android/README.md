@@ -6,7 +6,7 @@ Install **Ambilight-R14-Android-dev28.apk** for the full app. The smaller probe 
 
 **Capture limits.** On the tested XR-75X90K, the TV could share menus but could not supply the HDMI picture. The paired onn 4K Pro can share some pictures at the source. Netflix video was unavailable. YouTube menus appeared, but video sync remains unverified on dev26. See the [device measurements](RESULTS.md) before installing.
 
-The Android worktree starts at [personal HyperHDR R12](https://github.com/dustinreed-info/HyperHDR/tree/92523f46292e0e9cdf5e42ef1b72b45a7c57a5cb). The Android APK has its own version, data and signing identity. The shared engine now includes [R14](https://github.com/dustinreed-info/HyperHDR/tree/17d717f7a066d32bd346ce02c626c6537450d8e0). The webOS archive is separate.
+The Android worktree starts at [personal HyperHDR R12](https://github.com/dustinreed-info/HyperHDR/tree/92523f46292e0e9cdf5e42ef1b72b45a7c57a5cb). The Android APK has its own version, data and signing identity. The shared engine now includes [R14](https://github.com/dustinreed-info/HyperHDR/tree/1d2e0d87ecfa9597d1323a364b2dc05de48a140e). The webOS archive is separate.
 
 **Dev28 adds Paced preview and local timing measurements.** Live keeps the lowest viewer delay. Paced and Smooth buffer approximately 120 and 150 ms respectively in the browser and keep the matching LED overlay. Open Timing to compare arrival, decode and paint intervals. Save JSON exports the most recent 360 timing samples at most, without colors, images or addresses. The LED output timing and capture permissions are unchanged. The physical results below cover earlier builds.
 
