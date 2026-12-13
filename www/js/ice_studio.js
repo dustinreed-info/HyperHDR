@@ -20,6 +20,7 @@ $(document).ready(function() {
 	#ice_studio button:hover {background:#354862}
 	#ice_studio button:disabled {opacity:.5;cursor:default}
 	#ice_studio input {width:72px;display:block}
+	#ice_studio input[type=checkbox] {width:auto;display:inline;accent-color:#68dae3}
 	#ice_studio .ice_action {background:#146c64;border-color:#50a79e}
 	#ice_studio canvas {width:100%;display:block;border-radius:9px;background:#050910}
 	#ice_studio .ice_pair {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
@@ -55,7 +56,7 @@ $(document).ready(function() {
 	<div class="ice_pair"><section><b>Standard</b><div id="ice_controls_a" class="ice_line"></div>
 		<small>Smaller white coefficients limit extraction. Any zero coefficient disables white.</small></section>
 		<section><b>Enhanced</b><div id="ice_controls_b" class="ice_line"></div>
-		<small>White coefficients model the emitter. Zero removes a channel constraint. All zero disables white. RGB reserve reduces white in tinted colors.</small></section></div>
+		<small>White coefficients model the emitter. Zero removes a channel constraint. All zero disables white. RGB reserve reduces white in tinted colors. Adaptive RGBW steadies near-black and white levels, keeps more tinted highlights on RGB and responds immediately to large changes. Try it with Full precision first.</small></section></div>
 	<small>Mixer 1 bypasses the ramp. Adjust the white response to your own strip. A warmer die may contribute less blue. Auto uses the reported input, with Game taking priority. Missing mode information uses Base. Profiles override the device mixer once saved. Reset copies the current device values.</small>
 	<div class="ice_line"><label>Saved engine <select id="ice_engine"><option value="standard">Standard</option><option value="enhanced">Enhanced</option></select></label>
 	<button id="ice_save" class="ice_action">Save and apply</button>
@@ -87,7 +88,9 @@ $(document).ready(function() {
 			if (Object.keys(pair).length !== 2) throw Error();
 			for (const e of engines) {
 				const v = pair[e];
-				if (Object.keys(v).length !== (e === 'enhanced' ? 5 : 3) || !Array.isArray(v.white) || v.white.length !== 3) throw Error();
+				const adaptive = e === 'enhanced' && 'adaptive' in v;
+				if (adaptive && typeof v.adaptive !== 'boolean') throw Error();
+				if (Object.keys(v).length !== (e === 'enhanced' ? 5 + Number(adaptive) : 3) || !Array.isArray(v.white) || v.white.length !== 3) throw Error();
 				if (e === 'enhanced' && ![0,1,2].includes(v.shadows)) throw Error();
 				for (const [id,,lo,hi] of fieldsFor(e)) {
 					const n = id.length === 1 ? v.white['rgb'.indexOf(id)] : v[id];
@@ -121,7 +124,15 @@ $(document).ready(function() {
 				['Full precision','Round first step','Steady first step'].forEach((v,i)=>guard.add(new Option(v,i)));
 				guard.value = data.shadows;
 				guard.onchange = () => { data.shadows = Number(guard.value); };
-				target.append(guard);
+				const label = document.createElement('label'), adaptive = document.createElement('input');
+				adaptive.type = 'checkbox';
+				adaptive.checked = data.adaptive === true;
+				adaptive.onchange = () => {
+					if (adaptive.checked) data.adaptive = true;
+					else delete data.adaptive;
+				};
+				label.append(adaptive, ' Adaptive RGBW (experimental)');
+				target.append(guard, label);
 			}
 		}
 	}

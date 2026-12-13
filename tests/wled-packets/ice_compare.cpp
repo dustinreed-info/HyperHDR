@@ -90,6 +90,21 @@ static void profiles()
 	}
 	studio.setSource(255,false);
 	assert(read()["profile"]=="base");
+	auto adaptive = original;
+	auto groups = adaptive["profiles"].toObject();
+	auto base = groups["base"].toObject();
+	auto tuned = base["enhanced"].toObject();
+	auto update = [&](QJsonValue value) {
+		tuned["adaptive"] = value;
+		base["enhanced"] = tuned;
+		groups["base"] = base;
+		adaptive["profiles"] = groups;
+	};
+	update(1);
+	assert(command("try", adaptive).isEmpty());
+	update(true);
+	assert(command("try", adaptive)["bank"] == adaptive);
+	assert(command("restore", {})["bank"] == original);
 	auto bad = bank;
 	bad["profiles"]=QJsonObject{};
 	assert(command("try",bad).isEmpty());
@@ -120,6 +135,55 @@ static void profiles()
 	const auto totals=sample["totals"].toArray();
 	assert(totals.at(1).toArray().first().toInt()==9 && totals.at(3).toArray().first().toInt()==9);
 	std::cout << "Source selection, malformed profiles, read-only, trial, restore, restart, undo and paired sampling passed\n";
+}
+
+static void adaptiveRgbw()
+{
+	IceSelection base, adaptive;
+	adaptive.enhanced.adaptive = true;
+	IcePair before, after, alone;
+	unsigned darkA = 0, darkB = 0, whiteA = 0, whiteB = 0;
+	Frame prevA, prevB;
+	for (int i = 0; i < 200; ++i)
+	{
+		const float delta = (i % 2 ? .1f : -.1f) / 255.f;
+		const Input in{float3{.5f/255.f + delta}, float3{.72f + delta}};
+		const auto& a = before.render(in, base, 8, rgb, true);
+		const auto& b = after.render(in, adaptive, 8, rgb, true);
+		assert(alone.render(in, adaptive, 8, rgb, false) == b);
+		assert(before.standard() == after.standard());
+		if (i > 0)
+		{
+			darkA += std::abs(int(a[0]) - prevA[0]);
+			darkB += std::abs(int(b[0]) - prevB[0]);
+			whiteA += std::abs(int(a[7]) - prevA[7]);
+			whiteB += std::abs(int(b[7]) - prevB[7]);
+		}
+		assert(b[0] && b[0] < 257);
+		assert(std::abs(in[1].x * 65535.f - b[4] - 1.8f*b[7]) <= .51f);
+		prevA = a;
+		prevB = b;
+	}
+	assert(darkB * 3 < darkA && whiteB * 3 < whiteA);
+	const Input cut{float3{.99f,.66f,.55f},float3{1.f}};
+	IcePair cold;
+	const auto& a = before.render(cut, base, 8, rgb, true);
+	const auto& b = after.render(cut, adaptive, 8, rgb, true);
+	assert(b == cold.render(cut, adaptive, 8, rgb, true));
+	assert(b[3] < a[3] && b[0] > a[0] && b[7] == a[7]);
+	for (int c = 0; c < 3; ++c)
+		assert(std::abs(cut[0][c] * 65535.f - b[c] - 1.8f*b[3]) <= .51f);
+	const Input off(2, float3{0.f});
+	assert(after.render(off, adaptive, 8, rgb, false) == Frame(8, 0));
+	// An initially sub-code white target must converge instead of sticking at zero.
+	for (int i = 0; i < 80; ++i)
+	{
+		const Input steady(2, float3{1.75f/255.f});
+		if (i == 79) assert(after.render(steady, adaptive, 8, rgb, false) == before.render(steady, base, 8, rgb, false));
+		else after.render(steady, adaptive, 8, rgb, false);
+	}
+	std::cout << "Adaptive 200 ticks, summed 16-bit changes in dark RGB " << darkA << " to " << darkB
+		<< ", white " << whiteA << " to " << whiteB << ", cuts and neutral highlights passed\n";
 }
 
 static void shadows()
@@ -291,6 +355,7 @@ int main(int argc,char** argv)
 	throughput();
 	ranges();
 	profiles();
+	adaptiveRgbw();
 	shadows();
 	measure(nullptr);
 	for (int i=1;i<argc;++i) {

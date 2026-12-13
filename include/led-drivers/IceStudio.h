@@ -61,6 +61,7 @@ private:
 	IcePair _pair;
 	IcePair::Order _order;
 	bool _compare = false;
+	uint32_t _lastRender = 0;
 	uint32_t _sequence = 0, _lastSequence = 0, _transitions = 0;
 	int _lastRevision = -1;
 	Variation _a, _b;

@@ -118,7 +118,8 @@ void InfiniteColorEngineRgbw::renderRgbwFrame(const std::vector<float3>& infinit
 }
 
 void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const float3& whitePointRgb,
-											std::vector<uint16_t>& output, LedString::ColorOrder colorOrder, float colorReserve) const
+											std::vector<uint16_t>& output, LedString::ColorOrder colorOrder, float colorReserve,
+											std::vector<AdaptivePixel>* history, int intervalMs) const
 {
 	const size_t ledCount = infiniteColors.size();
 	output.resize(ledCount * 4);
@@ -135,11 +136,28 @@ void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infin
 		return static_cast<uint16_t>(std::clamp(v, 0.0f, 65535.0f) + 0.5f);
 	};
 
+	// This filter runs after normal smoothing. Keep per-address history
+	// only for an opted-in Enhanced profile.
+	if (history && history->size() != ledCount)
+		history->assign(ledCount, AdaptivePixel{});
+	const float tick = intervalMs > 0 ? float(intervalMs) : 8.f;
+	const float gain = tick / (tick + 24.f);
 	uint16_t* dst = output.data();
-	for (const float3& rgbCalibrated : infiniteColors)
+	for (size_t i = 0; i < ledCount; ++i)
 	{
-		const float3 rgb = linalg::clamp(rgbCalibrated, 0.0f, 1.0f);
+		float3 rgb = linalg::clamp(infiniteColors[i], 0.0f, 1.0f);
+		auto* state = history ? &(*history)[i] : nullptr;
+		const float change = state ? linalg::maxelem(linalg::abs(rgb - state->rgb)) : 1.f;
+		if (state && change < 0.5f / 255.f && linalg::maxelem(rgb) < 2.f / 255.f)
+		{
+			// Attenuate sub-code chatter without lighting a zero channel
+			// or rounding a dim stationary field to black.
+			for (int c = 0; c < 3; ++c)
+				if (rgb[c] > 0.f && state->rgb[c] > 0.f)
+					rgb[c] = state->rgb[c] + gain * (rgb[c] - state->rgb[c]);
+		}
 		float3 residual = rgb * 65535.0f;
+		float filteredWhite = 0.f;
 		uint16_t w16 = 0;
 		if (enabled)
 		{
@@ -155,14 +173,38 @@ void InfiniteColorEngineRgbw::renderRgbwFrame16(const std::vector<float3>& infin
 					const float chroma = (peak - linalg::minelem(rgb)) / std::max(peak, denom);
 					mix *= 1.0f - std::min(colorReserve, 1.0f) * chroma * chroma;
 				}
+				if (state && threshold < 1.f)
+				{
+					// Keep more tinted highlights on RGB. Neutral highlights
+					// retain the calibrated split.
+					const float peak = linalg::maxelem(rgb);
+					const float tint = peak - linalg::minelem(rgb);
+					mix *= 1.f - 0.5f * tint * std::clamp((peak - 0.7f) / 0.3f, 0.f, 1.f);
+				}
 				// Quantize W first, then subtract exactly what the receiver will
 				// see. Never round W beyond the limiting calibrated channel.
 				const float limit = std::min(common * invIntensity, 65535.0f);
-				w16 = static_cast<uint16_t>(std::min(common * invIntensity * mix + 0.5f, limit));
+				float drive = common * invIntensity * mix;
+				if (state)
+				{
+					drive = std::min(drive, limit);
+					// Ignore history on cuts. Fade out damping between one
+					// and eight codes so large transitions incur no extra tick.
+					const float weight = (1.f - gain) * std::clamp((8.f - change * 255.f) / 7.f, 0.f, 1.f);
+					drive += weight * (state->white - drive);
+					filteredWhite = std::clamp(drive, 0.f, limit);
+					drive = filteredWhite;
+				}
+				w16 = static_cast<uint16_t>(std::min(drive + 0.5f, limit));
 				residual -= white * (w16 * whiteLedIntensity);
 			}
 		}
 
+		if (state)
+		{
+			state->rgb = rgb;
+			state->white = filteredWhite;
+		}
 		const uint16_t r16 = toU16(residual.x);
 		const uint16_t g16 = toU16(residual.y);
 		const uint16_t b16 = toU16(residual.z);

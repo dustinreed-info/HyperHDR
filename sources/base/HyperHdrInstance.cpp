@@ -572,6 +572,7 @@ QJsonObject HyperHdrInstance::getAmbilight(QString poll)
 {
 	const int priority = getCurrentPriority();
 	QJsonObject result{{"instance", int(_instIndex)}, {"priority", priority}};
+	if (poll == "strips") result["sampleClockUs"] = double(PreviewFrame::now());
 	if (_framePriority == priority && _receivedFrames) {
 		QJsonObject input{{"received", double(_receivedFrames)}, {"processed", double(_processedFrames)},
 			{"age", double(_arrivals.age())}, {"gaps", double(_arrivals.gaps())},

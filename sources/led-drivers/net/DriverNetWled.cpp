@@ -1,6 +1,11 @@
 // Local-HyperHDR includes
 #include <led-drivers/net/DriverNetWled.h>
 #include <led-drivers/IceStudio.h>
+#include <led-drivers/net/DdpPacing.h>
+#ifdef __linux__
+	#include <QUdpSocket>
+	#include <sys/ioctl.h>
+#endif
 #include <infinite-color-engine/ColorSpace.h>
 #include <HyperhdrConfig.h>
 #include <QString>
@@ -71,6 +76,7 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 		Debug(_log, "Use DDP        : {:s}", (_useDdp) ? "true" : "false");
 
 		_ddp16bit = deviceConfig["ddp16bit"].toBool(false);
+		_adaptiveDdp = deviceConfig["adaptiveDdp"].toBool(false);
 		Debug(_log, "DDP 16-bit RGB : {:s}", (_ddp16bit) ? "true" : "false");
 
 		_enable_ice_rgbw = deviceConfig["enable_ice_rgbw"].toBool(false);
@@ -158,6 +164,32 @@ QString DriverNetWled::getOnOffRequest(bool isOn) const
 	}
 }
 
+bool DriverNetWled::deferRefresh(size_t count)
+{
+#if defined(__linux__) && defined(TIOCOUTQ)
+	// Restrict the experiment to complete single-packet RGBW64 updates.
+	// Queue occupancy is a socket memory measurement, not a wire timestamp.
+	if (_useDdp && _ddp16bit && _enable_ice_rgbw && count && count <= 180
+		&& _currentInterval > 0 && _currentInterval <= 10 && _udpSocket && _sent.load())
+	{
+		const auto fd = _udpSocket->socketDescriptor();
+		int bytes = 0;
+		if (fd < 0 || ioctl(int(fd), TIOCOUTQ, &bytes) != 0 || bytes < 0)
+			return false;
+		if (bytes > _peakQueued.load()) _peakQueued = bytes;
+		if (bytes > 0) ++_queueBusy;
+		if (_adaptiveDdp.load() && DdpPacing::defer(bytes, _submissions.age(), _currentInterval))
+		{
+			++_paced;
+			return true;
+		}
+	}
+#else
+	(void)count;
+#endif
+	return false;
+}
+
 QJsonObject DriverNetWled::outputStats() const
 {
 	const auto sent = _sent.load();
@@ -170,6 +202,13 @@ QJsonObject DriverNetWled::outputStats() const
 		stats["peakAge"] = double(peak.age);
 	}
 	if (const auto tos = _ipv4Tos.load(); tos >= 0) stats["ipv4Tos"] = tos;
+	if (const int peak = _peakQueued.load(); peak >= 0)
+	{
+		stats["queuePeakBytes"] = peak;
+		stats["queueBusy"] = double(_queueBusy.load());
+		stats["adaptiveDdp"] = _adaptiveDdp.load();
+		stats["paced"] = double(_paced.load());
+	}
 	if (sent) stats["age"] = double(_submissions.age());
 	if (const int delay = _handoffMs.load(); delay > 0) stats["handoffMs"] = delay;
 	return stats;

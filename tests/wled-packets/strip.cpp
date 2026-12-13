@@ -10,6 +10,17 @@ int main()
 	auto delivered = StripDiagnostics::delivery(raw);
 	assert(delivered["shown"].toInt() == 25 && delivered["ageBins"].toArray().size() == 4);
 	assert(!delivered.contains("other"));
+	timeline["rapidReplacements"] = 4;
+	timeline["heldRepeats"] = 3;
+	timeline["pushAfterHold"] = 2;
+	raw["delivery"] = timeline;
+	auto extra = StripDiagnostics::delivery(raw);
+	assert(extra["rapidReplacements"] == 4 && extra["pushAfterHold"] == 2);
+	timeline["rapidReplacements"] = 6;
+	timeline["pushAfterHold"] = 4;
+	raw["delivery"] = timeline;
+	extra = StripDiagnostics::delivery(raw);
+	assert(!extra.contains("rapidReplacements") && !extra.contains("heldRepeats") && extra["shown"] == 25);
 	raw["bounds"] = QJsonArray{0, 8, 8};
 	assert(!StripDiagnostics::delivery(raw).contains("ageBins"));
 	raw["bounds"] = QJsonArray{0, 4, 8};

@@ -1,9 +1,15 @@
+#include <led-drivers/net/DdpPacing.h>
 #include <webserver/PreviewPacer.h>
 #include <cassert>
 #include <iostream>
 
 int main()
 {
+	for (int tick : {0, 6, 8, 10, 12, 16})
+		for (int pending : {-1, 0, 2304})
+			for (unsigned age = 0; age <= 50; ++age)
+				assert(DdpPacing::defer(pending, age, tick) == (tick && tick <= 10 && pending > 0 && age < 24));
+	assert(!DdpPacing::defer(100, UINT32_MAX, 8));
 	for (int limit : {0, 30, 60, 120, 144})
 	{
 		PreviewPacer clock(limit);

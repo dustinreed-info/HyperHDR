@@ -577,6 +577,10 @@ int LedDevice::rewriteLEDs()
 			}
 		}		
 
+		// Only periodic refreshes are replaceable. Manual updates, identification
+		// flashes, shutdown and direct writes must still reach the device.
+		if (_isRefreshEnabled && !_signalTerminate && _blinkIndex < 0 && deferRefresh(copy->size()))
+			return 0;
 		if (!copy->empty())
 			retval = write(copy);
 

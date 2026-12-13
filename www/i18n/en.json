@@ -1153,6 +1153,7 @@
   "wledBrightnessOverride": "Override WLED brightness",
   "wledCustomBrightnessLevel": "Custom WLED brightness level",
   "wledUseDdp": "Use DDP protocol (port 4048)",
+  "wledAdaptiveDdp": "Limit queued RGBW64 updates at 100 Hz or faster (experimental, Linux or Android, up to 180 LEDs)",
   "wledUseTimeout": "Use WLED realtime timeout when DDP stops",
   "wledStreamOnly": "Let WLED handle idle lighting (skip power, brightness and state restoration)",
   "wledStabilizeNearBlack": "Reduce near-black flicker on 8-bit strips (RGBW64)",

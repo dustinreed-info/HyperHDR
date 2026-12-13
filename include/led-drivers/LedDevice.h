@@ -92,6 +92,7 @@ protected:
 	virtual std::pair<bool, int> writeInfiniteColors(SharedOutputColors nonlinearRgbColors);
 	virtual int writeFiniteColors(const std::vector<ColorRgb>& ledValues);
 	virtual int writeBlack(int numberOfBlack = 2);
+	virtual bool deferRefresh(size_t) { return false; }
 	virtual bool powerOn();
 	virtual bool powerOff();
 	virtual bool storeState();
