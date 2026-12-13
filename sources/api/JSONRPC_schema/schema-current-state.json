@@ -21,7 +21,7 @@
 		"warmChart": { "type": "boolean" },
 		"poll": {
 			"type": "string",
-			"enum": ["auto", "info", "off"]
+			"enum": ["auto", "info", "off", "strips"]
 		},
 		"instance": {
 			"type": "integer",

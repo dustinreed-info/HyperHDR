@@ -20,6 +20,7 @@ def pixel_headers(base, path):
     colors = (base / "colors.h").read_text()
     color_defs = [line for line in (base / "const.h").read_text().splitlines() if line.startswith((
         "#define RGBW_MODE_", "#define AW_GLOBAL_DISABLED ", "#define TYPE_WS2812_WWA ",
+        "#define TYPE_WS2805 ", "#define TYPE_SK6812_RGBW ",
         "#define TYPE_TM1814 ", "#define TYPE_TM1815 ", "#define TYPE_APA102 "))]
     color_defs.append(colors[colors.index("#define RGBW32"):colors.index("struct CRGBW;")])
     power = [routine(digital, "void " + name + "(") for name in (

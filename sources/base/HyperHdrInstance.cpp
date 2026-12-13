@@ -44,6 +44,7 @@
 #include <base/HyperHdrInstance.h>
 #include <base/TwinklyTree.h>
 #include <base/LivePreview.h>
+#include <base/StripDiagnostics.h>
 #include <base/ImageToLedManager.h>
 #include <utils/GlobalSignals.h>
 #include <led-drivers/LedDeviceWrapper.h>
@@ -422,6 +423,7 @@ void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 		_controllerHost = host;
 		_controllerPoll.invalidate();
 		_controllerLegacy.invalidate();
+		_stripLegacy.invalidate();
 		_pollPending = false;
 		_controllerAge.invalidate();
 		_controllerSample = {};
@@ -456,7 +458,12 @@ void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 	// Older controllers reject /json/ddp. Use the next scheduled poll for
 	// fallback so multiple clients cannot exceed the same request limit.
 	const bool compact = poll != "info" && (!_controllerLegacy.isValid() || _controllerLegacy.elapsed() >= 60000);
-	url.setPath(compact ? "/json/ddp" : "/json/info");
+	// An explicit strip request replaces the normal poll. Legacy receivers
+	// can still provide DDP delivery counters without per-output snapshots.
+	const bool detail = compact && poll == "strips";
+	const bool strips = detail && (!_stripLegacy.isValid() || _stripLegacy.elapsed() >= 60000);
+	url.setPath(strips ? "/json/strips" : compact ? "/json/ddp" : "/json/info");
+	if (detail && !strips) url.setQuery("bins=1");
 	if (!url.isValid() || url.host().isEmpty()) return;
 	if (!_diagnosticsNetwork) _diagnosticsNetwork = new QNetworkAccessManager(this);
 	QNetworkRequest request(url);
@@ -466,16 +473,29 @@ void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 	auto* reply = _diagnosticsNetwork->get(request);
 	reply->setReadBufferSize(32769);
 	QTimer::singleShot(800, reply, [reply]() { if (reply->isRunning()) reply->abort(); });
-	connect(reply, &QNetworkReply::finished, this, [this, reply, host, compact]() {
+	connect(reply, &QNetworkReply::finished, this, [this, reply, host, compact, detail, strips]() {
 		_controllerBusy = false;
 		reply->deleteLater();
 		if (_controllerHost != host) return;
 		const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-		if (compact && (code == 404 || code == 501)) _controllerLegacy.start();
+		if (compact && (code == 404 || code == 501))
+		{
+			if (strips) _stripLegacy.start();
+			else _controllerLegacy.start();
+		}
 		if (reply->error() != QNetworkReply::NoError || code != 200 || reply->bytesAvailable() > 32768) return;
 		const auto info = QJsonDocument::fromJson(reply->readAll()).object();
+		if (strips)
+		{
+			if (!info["supported"].toBool()) _stripLegacy.start();
+			else _stripLegacy.invalidate();
+			// The first request arms the sampler. Keep the prior timing snapshot
+			// until the renderer has submitted another frame.
+			if (!info["buses"].isArray()) return;
+		}
 		if (!info["leds"].isObject() || !info["uptime"].isDouble() || (compact && !info["cacheAge"].isDouble())) {
-			if (compact) _controllerLegacy.start();
+			if (strips) _stripLegacy.start();
+			else if (compact) _controllerLegacy.start();
 			return;
 		}
 		if (compact) _controllerLegacy.invalidate();
@@ -484,6 +504,16 @@ void HyperHdrInstance::pollController(const QString& host, const QString& poll)
 		_controllerCacheAge = cacheAge;
 		const auto ddp = info["ddp"].toObject();
 		_controllerSample = {{"compact", compact}, {"uptime", info["uptime"]}, {"active", info["lm"].toString() == "DDP" && info["live"].toBool()}};
+		if (detail)
+		{
+			const auto delivery = StripDiagnostics::delivery(ddp);
+			if (!delivery.isEmpty()) _controllerSample["delivery"] = delivery;
+			if (strips)
+			{
+				const auto outputs = StripDiagnostics::outputs(info);
+				if (!outputs.isEmpty()) _controllerSample["strips"] = outputs;
+			}
+		}
 		const auto fps = info["leds"].toObject().value("fps");
 		if (fps.isDouble()) _controllerSample["fps"] = fps;
 		for (const auto* key : {"rx", "drop", "maxgap", "push", "age", "lockMiss", "discard", "gaps", "lastGap",
@@ -618,7 +648,23 @@ QJsonObject HyperHdrInstance::getAmbilight(QString poll)
 	if (!host.isEmpty() && device["useDdp"].toBool()) result["output"] = _ledDeviceWrapper->outputStats();
 	if (_controllerAge.isValid()) {
 		auto controller = _controllerSample;
-		controller["sampleAge"] = double(_controllerAge.elapsed() + _controllerCacheAge);
+		const auto elapsed = _controllerAge.elapsed();
+		controller["sampleAge"] = double(elapsed + _controllerCacheAge);
+		if (poll == "strips")
+		{
+			if (controller.contains("strips"))
+			{
+				auto outputs = controller["strips"].toObject();
+				outputs["age"] = outputs["age"].toDouble() + double(elapsed);
+				controller["strips"] = outputs;
+			}
+			else if (_stripLegacy.isValid() || _controllerLegacy.isValid()) controller["stripLegacy"] = true;
+		}
+		else
+		{
+			controller.remove("strips");
+			controller.remove("delivery");
+		}
 		result["controller"] = controller;
 	}
 	return result;

@@ -10,6 +10,14 @@ Run `python3 tests/wled-packets/test_wled_timeout.py` with Qt Core development f
 
 After building both webOS components, run `bash tests/wled-packets/capture_compat.sh <HyperHDR-build> <PicCap-build>` to check the optional capture fields with the r2 and current FlatBuffers schemas. The test uses the host compilers from those builds.
 
+## Frame delivery and strip output
+
+Expand **Ambilight diagnostics** and enable **Measure frame delivery and strip output**. This replaces the normal status request with one detailed request per second while the dashboard is visible. WLED build 2612132 provides post-limiter channel means on ESP32 for SK6812 and WS2805. Older receivers can report delivery counts without strip output. The requested URL always uses the configured controller.
+
+The dashboard counts frames handed off to a bus separately from repeated LED refreshes. A replacement means a newer update arrived before a queued frame was shown. The p95 is the upper edge of the histogram bin that covers 95% of those handoffs since the previous controller sample. This interval ends at submission, before the strip latches. Channel means are one sampled frame, so small dither changes are expected. Neither a channel average nor an estimated wire time measures emitted light.
+
+Run `bash tests/wled-packets/strip.sh` and `python3 tests/wled-packets/test_controller_poll.py` with Qt Core and Network development files. The latter uses in-memory replies. Run `node tests/wled-packets/dashboard.cjs` with Playwright and `CHROMIUM` set to a browser executable to check resets, compatibility and numeric exports.
+
 ## Picture quality
 
 Run `bash tests/wled-packets/picture.sh --sanitize` with Qt Core development files and a C++20 compiler. The harness compiles the production RGBW mixer, color conversions, exponential interpolator and preview. For a reference run from the R5 sources, use `bash tests/wled-packets/picture.sh --r5`. The local transition changes one of 165 LEDs at 16 ms input and 8 ms output intervals with a 90 ms time constant. Times include the first 8 ms tick. The pulse lasts one input. The hue check sweeps the straight OKLab path between sRGB blue and green. The reconstruction check models the configured white point and intensity before physical dimming and dithering.
