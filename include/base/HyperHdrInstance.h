@@ -146,7 +146,7 @@ private:
 	struct CaptureSample { QJsonObject data; QElapsedTimer age; };
 	QMap<int, CaptureSample> _captureSamples;
 	FrameIntervals _arrivals;
-	QElapsedTimer _controllerPoll, _controllerAge, _controllerLegacy;
+	QElapsedTimer _controllerPoll, _controllerAge, _controllerLegacy, _stripLegacy;
 	int _controllerCacheAge = 0;
 	int _framePriority = -1;
 	quint32 _receivedFrames = 0, _processedFrames = 0;

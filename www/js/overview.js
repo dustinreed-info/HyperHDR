@@ -642,6 +642,88 @@ $(document).ready(function ()
 			'No PUSH · cause unknown', {drop:'Sequence rejected', lockMiss:'Lock timeout', discard:'Staging discard'});
 		drawHistory();
 	}
+	const stripToggle = panel.querySelector('[data-strip-toggle]');
+	const detail = panel.querySelector('[data-strip-detail]');
+	stripToggle.addEventListener('change', () => {
+		detail.hidden = !stripToggle.checked;
+		show('delivery', 'Waiting for the next controller sample…');
+		show('strips', '');
+	});
+
+	// Compare adjacent, balanced snapshots only. DDP frames still pending
+	// at either endpoint are included when they reach a final disposition.
+	function deliveryWindow(w, old, ms) {
+		if (!(w?.active && old?.active && w.sampleAge <= 3000 && old.sampleAge <= 3000)
+			|| w.uptime < old.uptime || w.rx < old.rx || w.format !== old.format) return null;
+		ms += old.sampleAge - w.sampleAge;
+		const a = old.delivery, b = w.delivery;
+		if (!a || !b || ms <= 250 || ms >= 3500) return null;
+		const [ready, shown, replaced, cleared] = ['ready', 'shown', 'coalesced', 'cleared'].map(k => b[k] - a[k]);
+		if (![ready, shown, replaced, cleared].every(n => Number.isSafeInteger(n) && n >= 0)
+			|| ready + Number(a.pending) !== shown + replaced + cleared + Number(b.pending)) return null;
+		const result = {ms:Math.round(ms), ready, shown, replaced, cleared, pending:Number(b.pending), p95UpperMs:null};
+		if (!shown || !b.bounds || b.bounds.length !== a.bounds?.length ||
+			!b.bounds.every((n, i) => n === a.bounds[i]) || b.ageBins?.length !== b.bounds.length + 1 ||
+			a.ageBins?.length !== b.ageBins.length) return result;
+		const bins = b.ageBins.map((n, i) => n - a.ageBins[i]);
+		if (!bins.every(n => Number.isSafeInteger(n) && n >= 0) || bins.reduce((x, y) => x + y, 0) !== shown) return result;
+		let rank = Math.ceil(shown * .95);
+		const index = bins.findIndex(n => (rank -= n) <= 0);
+		if (index >= 0 && index < b.bounds.length) result.p95UpperMs = numeric(b.bounds[index]);
+		else result.p95OverMs = numeric(b.bounds[b.bounds.length - 1]);
+		return result;
+	}
+
+	function renderOutputs(w, old, elapsed) {
+		if (!stripToggle.checked) return {};
+		if (!w || !(w.sampleAge <= 3000)) {
+			show('delivery', w ? 'Stale controller sample' : 'Waiting for WLED…');
+			show('strips', '');
+			return {};
+		}
+		const delivery = deliveryWindow(w, old, elapsed);
+		if (delivery) {
+			const d = delivery, total = d.shown + d.replaced;
+			const pct = total ? ' (' + number(100 * d.replaced / total, 1) + '%)' : '';
+			const p95 = d.p95UpperMs !== null ? '≤ ' + d.p95UpperMs + ' ms'
+				: Number.isFinite(d.p95OverMs) ? '> ' + d.p95OverMs + ' ms' : '–';
+			show('delivery', d.shown + ' fresh · ' + d.replaced + ' replaced' + pct + ' · ' + d.cleared + ' cleared in ' + number(d.ms / 1000, 1) + ' s',
+				'Arrival to LED bus p95 ' + p95);
+		} else show('delivery', !w.active ? 'No active DDP stream' : w.stripLegacy && !w.delivery
+			? 'Delivery counters unavailable' : 'Waiting for consecutive frame counters…');
+
+		const s = w.strips;
+		if (!s || !(s.age <= 3500) || !s.buses?.length) {
+			show('strips', w.stripLegacy ? 'This WLED build has no strip monitor.' : !s ? 'Waiting for a strip sample…'
+				: s.age > 3500 ? 'No recent LED output' : 'No SK6812 or WS2805 outputs');
+			return {delivery};
+		}
+		// Export numeric values only, even if a controller returns extra fields.
+		const strips = s.buses.slice(0, 8).map(b => ({
+			type:numeric(b.type), index:numeric(b.index), start:numeric(b.start), length:numeric(b.length),
+			wireUs:numeric(b.wireUs), phases:numeric(b.phases), scale:numeric(b.scale),
+			mean:Array.isArray(b.mean) ? b.mean.slice(0, 5).map(numeric) : null
+		}));
+		const prior = old?.strips;
+		const dt = s.at - prior?.at;
+		const stripHz = prior?.age <= 3500 && old.uptime <= w.uptime && dt > 250 && dt <= 5000 && s.shows >= prior.shows
+			? numeric((s.shows - prior.shows) * 1000 / dt) : null;
+		const rows = strips.map(b => {
+			const cct = b.type === 32;
+			const labels = cct ? ['R', 'G', 'B', 'WW', 'CW'] : ['R', 'G', 'B', 'W'];
+			const levels = b.mean ? labels.map((k, i) => k + ' ' + number(b.mean[i], 1)).join(' · ') : 'Channel averages unavailable';
+			const scale = b.scale === 255 ? 'No limiting' : 'Limited to ' + number(100 * b.scale / 255, 1) + '%';
+			const phases = b.phases === 1 ? 'Dither off' : b.phases + ' phases';
+			return (cct ? 'WS2805' : 'SK6812') + ' · LEDs ' + b.start + '–' + (b.start + b.length - 1) +
+				' · ' + phases + ' · ' + scale +
+				' · ~' + number(b.wireUs / 1000, 2) + ' ms wire\n' + levels;
+		});
+		if (s.more) rows.push('Showing the first eight supported outputs.');
+		const rate = stripHz !== null ? number(stripHz, 1) + ' bus refreshes/s · ' : '';
+		show('strips', rate + 'Sampled ' + number(s.age / 1000, 1) + ' s ago', ...rows);
+		return {delivery, strips, stripAge:numeric(s.age), stripHz};
+	}
+
 	function render(data) {
 		if (!data.configured) data = {...data, output:null, controller:null};
 		const now = performance.now();
@@ -692,7 +774,7 @@ $(document).ready(function ()
 			'Gaps >50 / 250 / 1000 ms in ~1 min: ' + [w.recent50, w.recent250, w.recent1000].map(v => number(v)).join(' / '),
 			number(w.longestGap ?? w.maxgap) + ' ms largest gap');
 		const measured = (group, key) => numeric(Number(rate(group, key)));
-		observe(data, last, {processed:measured('input','processed'), sent:measured('output','sent'),
+		observe(data, last, {...renderOutputs(w, last?.data.controller, now - last?.time), processed:measured('input','processed'), sent:measured('output','sent'),
 			ipv4Tos:numeric(o?.ipv4Tos), txWithin2:measured('output','tight'), txOver16:measured('output','over16'),
 			push:measured('controller','push'), presented:measured('controller','present'),
 			refresh:w?.sampleAge <= 3000 ? numeric(w.fps) : null}, now);
@@ -709,7 +791,8 @@ $(document).ready(function ()
 		}
 		busy = true;
 		try {
-			const response = await sendAsyncToHyperhdr('current-state', 'ambilight', {instance}, ++tan);
+			const request = stripToggle.checked ? {instance, poll:'strips'} : {instance};
+			const response = await sendAsyncToHyperhdr('current-state', 'ambilight', request, ++tan);
 			if (!panel.isConnected || !panel.open || document.hidden || instance !== Number(window.currentHyperHdrInstance)) return;
 			if (response?.success && response.info?.instance === instance) render(response.info);
 			else reset('Diagnostics unavailable');

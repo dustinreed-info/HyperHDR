@@ -14,6 +14,16 @@
 						<div class="col-12 col-md-6 col-xl-3"><strong class="text-primary">DDP output</strong><div data-stage="output"></div></div>
 						<div class="col-12 col-md-6 col-xl-3"><strong class="text-primary">WLED</strong><div data-stage="controller"></div></div>
 					</div>
+					<div class="form-check mt-3">
+						<input id="ambilight-strips" class="form-check-input" type="checkbox" data-strip-toggle aria-controls="ambilight-strip-detail">
+						<label class="form-check-label" for="ambilight-strips">Measure frame delivery and strip output</label>
+					</div>
+					<div id="ambilight-strip-detail" class="small bg-body-tertiary rounded p-2 mt-2" data-strip-detail hidden style="font-variant-numeric:tabular-nums">
+						<strong>Frame delivery</strong>
+						<div data-stage="delivery"></div>
+						<div class="mt-2" data-stage="strips"></div>
+						<small class="d-block mt-2 text-muted">Replaced frames gave way to newer data before display. Channel means use a single refresh after current limiting, from 0 to 255. WW and CW are warm and cool white.</small>
+					</div>
 					<div class="border-top mt-3 pt-2">
 						<button class="btn btn-sm btn-outline-primary float-end" type="button" data-export disabled>Export JSON</button>
 						<strong>Recent interruptions</strong>
