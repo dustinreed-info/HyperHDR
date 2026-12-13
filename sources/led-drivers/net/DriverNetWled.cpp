@@ -169,12 +169,12 @@ QString DriverNetWled::getOnOffRequest(bool isOn) const
 	}
 }
 
-bool DriverNetWled::deferRefresh(size_t count)
+bool DriverNetWled::deferRefresh(const std::vector<linalg::aliases::float3>& colors)
 {
 #if defined(__linux__) && defined(TIOCOUTQ)
 	// Restrict the experiment to complete single-packet RGBW64 updates.
 	// Queue occupancy is a socket memory measurement, not a wire timestamp.
-	if (_useDdp && _ddp16bit && _enable_ice_rgbw && count && count <= 180
+	if (_useDdp && _ddp16bit && _enable_ice_rgbw && !colors.empty() && colors.size() <= 180
 		&& _currentInterval > 0 && _currentInterval <= 10 && _udpSocket && _sent.load())
 	{
 		const auto fd = _udpSocket->socketDescriptor();
@@ -185,6 +185,11 @@ bool DriverNetWled::deferRefresh(size_t count)
 		if (bytes > 0) ++_queueBusy;
 		if (_adaptiveDdp.load() && DdpPacing::defer(bytes, _submissions.age(), _currentInterval))
 		{
+			if (DdpPacing::priority(_lastPacedFrame, colors))
+			{
+				++_priorityWrites;
+				return false;
+			}
 			++_paced;
 			return true;
 		}
@@ -213,6 +218,7 @@ QJsonObject DriverNetWled::outputStats() const
 		stats["queueBusy"] = double(_queueBusy.load());
 		stats["adaptiveDdp"] = _adaptiveDdp.load();
 		stats["paced"] = double(_paced.load());
+		stats["priorityWrites"] = double(_priorityWrites.load());
 	}
 	if (sent) stats["age"] = double(_submissions.age());
 	if (const int delay = _handoffMs.load(); delay > 0) stats["handoffMs"] = delay;
@@ -221,6 +227,7 @@ QJsonObject DriverNetWled::outputStats() const
 
 bool DriverNetWled::powerOn()
 {
+	_lastPacedFrame.clear();
 	Debug(_log, "");
 
 	_restApi->setPath("");
@@ -604,6 +611,14 @@ std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonli
 		if (!_studio) return {true, -1};
 		const auto& channels = _studio->render(*nonlinearRgbColors, _currentInterval, _colorOrder);
 		const int result = writeDdpRgbw64(channels);
+		if (_adaptiveDdp.load())
+		{
+			// Never borrow the upstream buffer. Smoothing can reuse it.
+			if (result >= 0 && nonlinearRgbColors->size() <= 180)
+				_lastPacedFrame = *nonlinearRgbColors;
+			else
+				_lastPacedFrame.clear();
+		}
 		if (result >= 0)
 		{
 			const auto& tuning = _studio->active();

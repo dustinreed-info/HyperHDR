@@ -92,7 +92,7 @@ protected:
 	virtual std::pair<bool, int> writeInfiniteColors(SharedOutputColors nonlinearRgbColors);
 	virtual int writeFiniteColors(const std::vector<ColorRgb>& ledValues);
 	virtual int writeBlack(int numberOfBlack = 2);
-	virtual bool deferRefresh(size_t) { return false; }
+	virtual bool deferRefresh(const std::vector<linalg::aliases::float3>&) { return false; }
 	virtual bool powerOn();
 	virtual bool powerOff();
 	virtual bool storeState();
@@ -151,6 +151,8 @@ private:
 
 	std::atomic_bool	_isRefreshEnabled;
 	std::atomic_bool	_newFrame2Send;
+	SharedOutputColors blackFrame(size_t count);
+	SharedOutputColors _overrideColors;
 	SharedOutputColors	_lastLedValues;
 	SharedOutputColors	_lastFinityLedValues;
 
