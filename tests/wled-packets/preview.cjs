@@ -270,10 +270,17 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await combined(8,'#222266');
     await page.waitForFunction(()=>!leds_timing_export.disabled);
     assert.match(await page.textContent('#leds_timing_stats'),/p95 ms/);
+    // Shrinking an open desktop window must leave the export control reachable.
+    await page.setViewportSize({width:390, height:850});
+    await page.waitForFunction(()=>{
+      const rect = live_preview_dialog.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    });
     const capture = page.waitForEvent('download');
     await page.click('#leds_timing_export');
     const saved = JSON.parse(readFileSync(await (await capture).path(),'utf8'));
     await page.waitForFunction(()=>urls.size===0);
+    await page.setViewportSize({width:1280,height:720});
     assert.equal(saved.samples.length,1);
     assert.equal(saved.samples[0].result,'painted');
     assert(saved.samples[0].hold >= 105);

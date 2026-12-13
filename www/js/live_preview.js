@@ -665,34 +665,46 @@ $(document).ready(function() {
 		}
 	});
 
+	// A browser resize can leave a fixed-position dialog outside the new
+	// viewport. Fit it without saving over the user's desktop dimensions.
+	function fitPreviewDialog() {
+		const frame = $('#live_preview_dialog');
+		const availableWidth = Math.max(1, window.innerWidth - 20);
+		const availableHeight = Math.max(1, window.innerHeight - 20);
+		const compact = window.innerWidth < 740;
+		const width = Math.min(availableWidth, compact ? 540 : frame.outerWidth());
+		const height = compact ? Math.round(width*9/16) + 268 + (timingPanel?.hidden === false ? 130 : 0)
+			: frame.outerHeight();
+		const fitted = Math.min(availableHeight, Math.max(320, height));
+		const clamp = (key, room) => Math.min(Math.max(parseFloat(frame.css(key)) || 10, 10), room + 10);
+		frame.css({
+			position:'fixed', width, height:fitted,
+			minWidth:Math.min(330, availableWidth), minHeight:Math.min(320, availableHeight),
+			top:compact ? 10 : clamp('top', availableHeight - fitted),
+			left:compact ? Math.floor((window.innerWidth - width)/2) : clamp('left', availableWidth - width)
+		});
+		// A short landscape viewport may not fit the entire controls area.
+		frame.find('[data-role=footer]').css({maxHeight:Math.max(72, fitted - 112), overflowY:'auto'});
+		takeCareButton();
+	}
+
+	let resizeAnimation = 0;
+	window.addEventListener('resize', () => {
+		if (!modalOpened || resizeAnimation) return;
+		resizeAnimation = requestAnimationFrame(() => {
+			resizeAnimation = 0;
+			if (!modalOpened) return;
+			fitPreviewDialog();
+			updateLedLayout();
+		});
+	});
+
 	$("#btn_open_ledsim").off().on("click", function(event) {
 		
 		if (dialog == null ||typeof dialog === 'undefined')
 			getReady();
 		
-		if (window.innerWidth < 740)
-		{
-			// Leave room for the wrapped controls and a full 16:9 capture.
-			const width = Math.min(540, window.innerWidth - 20);
-			const height = Math.min(Math.round(width * 9 / 16) + 268, window.innerHeight - 20);
-			$("#live_preview_dialog").css({
-				top: 10, left: Math.floor((window.innerWidth - width) / 2),
-				width, height: Math.max(320, height)
-			});
-		}
-		else
-		{
-			var t = parseInt($('#live_preview_dialog').css('top'), 10);
-			var l = parseFloat($('#live_preview_dialog').css('left'), 20);
-			if ( !isNaN(t) && (t < 10 || t + 25 > window.innerHeight))
-				$("#live_preview_dialog").css('top', '10px');
-			if ( !isNaN(l) && (l < 20 || l + 50 > window.innerWidth))
-				$("#live_preview_dialog").css('left', '20px');
-		}
-		$("#live_preview_dialog").css('position', 'fixed');
-		
-		takeCareButton();
-		
+		fitPreviewDialog();
 		dialog.open();
 		
 		updateLedLayout();
@@ -762,7 +774,9 @@ $(document).ready(function() {
 	timingButton?.addEventListener('click', () => {
 		timingPanel.hidden = !timingPanel.hidden;
 		timingButton.setAttribute('aria-expanded', String(!timingPanel.hidden));
+		fitPreviewDialog();
 		resetTiming();
+		updateLedLayout();
 	});
 	timingSave?.addEventListener('click', () => {
 		if (!timing?.rows.length) return;
