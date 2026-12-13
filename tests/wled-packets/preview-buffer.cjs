@@ -67,6 +67,38 @@ async function tick() {
 }
 
 (async () => {
+  // Adapt to recurring pauses, then shed the reserve on a clean link.
+  const auto = new PreviewBuffer(decode,present);
+  auto.adaptive = true;
+  const inputs = [];
+  for (let i=0;i<450;i++) {
+    const stamp = i*1000/30, phase = stamp%500;
+    inputs.push({id:i,stamp,arrival:i<180 && phase>=380 ? stamp+500-phase : stamp});
+  }
+  let peakReserve = 0;
+  for (let n=0;n<920;++n) {
+    now = n*1000/60;
+    while (inputs[0]?.arrival <= now+.01) {
+      const {id,stamp}=inputs.shift();
+      const trace={};
+      auto.push({blob:{id,size:14000},meta:{clockUs:stamp*1000,id},trace});
+      assert(trace.bufferMs>=12 && trace.bufferMs<=120);
+      peakReserve=Math.max(peakReserve,trace.bufferMs);
+    }
+    await tick();
+  }
+  assert(peakReserve>=80 && auto.delay===12);
+  assert(draws.length>=435);
+  assert(draws.every((p,i)=>i===0||p.id>draws[i-1].id));
+  assert(draws.filter((p,i)=>i>0 && p.now-draws[i-1].now>100.1).length<=1);
+  assert(draws.slice(-20).every(p=>p.now-p.id*1000/30<31));
+  assert.equal(alive,0);
+  auto.reset();
+  assert.equal(auto.delay,80);
+  assert.equal(auto.peakLag,0);
+  console.log('Adaptive preview recovered to 12 ms after bursts, painted',draws.length,'of 450 frames');
+  draws.length=0;
+  now=0;
   const arrivals = [];
   for (let i=0;i<600;i++) {
     const time = i*1000/60;
@@ -161,7 +193,7 @@ async function tick() {
   const Delivery = vm.runInNewContext(code + '\nPreviewDelivery');
   const link = new Delivery();
   const packet = n => ({instance:1, priority:100, sampleClockUs:n*1000000, input:{received:n*60, gaps:0},
-    output:{sent:n*125, errors:0, gaps:0, queueBusy:n*8, paced:0},
+    output:{sent:n*125, errors:0, gaps:0, queueBusy:n*8, paced:0,priorityWrites:n*2},
     controller:{active:true, uptime:n, sampleAge:900, age:5, format:'RGBW64', drop:0, discard:0, gaps:n,
       delivery:{ready:n*125, shown:n*72, coalesced:n*53, rapidReplacements:n*36, cleared:0, pending:false}}});
   const rows = [{clock:1080000,serverAge:0},{clock:1110000,serverAge:10},{clock:1112000,serverAge:0}];
@@ -169,6 +201,7 @@ async function tick() {
   assert.match(link.sample(packet(2),rows),/Input 60 .*TX 125 .*Fresh 72.*bursts/);
   assert.equal(rows[1].delivery.offsetMs,0);
   assert.equal(rows[1].delivery.rapid,36);
+  assert.equal(rows[1].delivery.priorityWrites,2);
   assert.equal(rows[2].delivery,undefined);
   assert.match(link.sample(packet(2),rows),/new controller/);
   assert.match(link.sample(packet(3),rows),/matching/);

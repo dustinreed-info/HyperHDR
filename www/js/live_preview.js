@@ -97,6 +97,7 @@ class PreviewDelivery {
 		const fresh = rate(shown, ms);
 		const rapid = d('rapidReplacements'), guarded = d('pushAfterHold');
 		const busy = diff(data.output,old.output,'queueBusy'), paced = diff(data.output,old.output,'paced');
+		const priorityWrites = diff(data.output,old.output,'priorityWrites');
 		const status = diff(data.output,old.output,'errors') > 0 ? 'Local send errors'
 			: diff(w,prev,'drop') > 0 || diff(w,prev,'discard') > 0 ? 'Controller rejected updates'
 			: diff(data.input,old.input,'gaps') > 0 ? 'Input gaps'
@@ -105,10 +106,11 @@ class PreviewDelivery {
 			: diff(w,prev,'gaps') > 0 ? 'Controller arrival gaps'
 			: busy > 2 ? 'Sender queue busy'
 			: replaced > shown / 4 ? 'Updates replaced before display' : 'No major gaps detected';
-		nearest.delivery = {input, sent, fresh, replaced, rapid, guarded, busy, paced,
+		nearest.delivery = {input, sent, fresh, replaced, rapid, guarded, busy, paced, priorityWrites,
 			sampleAgeMs:Math.round(w.sampleAge), offsetMs:Math.round(offset), durationMs:Math.round(ms)};
 		return 'Input ' + (input ?? '–') + ' · TX ' + (sent ?? '–') + ' · Fresh ' + fresh + '/s · ' +
-			replaced + ' replaced in ' + (ms/1000).toFixed(1) + ' s · Sample ' + Math.round(w.sampleAge) + ' ms old · ' + status;
+			replaced + ' replaced in ' + (ms/1000).toFixed(1) + ' s · Sample ' + Math.round(w.sampleAge) + ' ms old · ' + status +
+			(priorityWrites > 0 ? ' · ' + priorityWrites + ' pacing bypasses' : '');
 	}
 }
 
@@ -134,6 +136,9 @@ class PreviewBuffer {
 		cancelAnimationFrame(this.animation);
 		this.animation = 0;
 		this.offset = Infinity;
+		this.peakLag = 0;
+		// Start between Live and Paced until the first few deliveries establish jitter.
+		if (this.adaptive) this.delay = 80;
 		this.last = -Infinity;
 		this.bytes = 0;
 		while (this.queue.length) this.discard();
@@ -154,8 +159,20 @@ class PreviewBuffer {
 		const now = performance.now();
 		if (clock < this.last || clock - this.last > 500 || now - clock - this.offset > 500)
 			this.reset();
-		this.last = clock;
 		this.offset = Math.min(now - clock, this.offset);
+		if (this.adaptive) {
+			// Estimate excess network time without relying on synchronized clocks.
+			// A late burst raises the reserve. Decay by 20 ms per clean second.
+			const elapsed = Math.min(50, clock - this.last);
+			const lag = Math.min(150, now - clock - this.offset);
+			this.peakLag = Math.max(lag, this.peakLag - elapsed * 0.02);
+			// Allow one short hitch to avoid holding every frame for the whole
+			// worst-case transit delay. Slew gradually to avoid a visible jump.
+			const target = Math.max(12, Math.min(120, this.peakLag - 12));
+			this.delay += Math.max(-elapsed * 0.08, Math.min(elapsed * 0.25, target - this.delay));
+		}
+		if (frame.trace) frame.trace.bufferMs = Math.round(this.delay);
+		this.last = clock;
 		frame.time = clock;
 		while (this.queue.length >= 24 || this.bytes + frame.blob.size > 4194304) this.discard();
 		this.bytes += frame.blob.size;
@@ -930,7 +947,7 @@ $(document).ready(function() {
 	const buffered = new PreviewBuffer(decodeImage, presentFrame, blob => videoReady && blob === lastDrawn);
 	if (pacing) {
 		const saved = getStorage('ledsim_pacing');
-		if (saved === 'smooth' || saved === 'paced') pacing.value = saved;
+		if (['adaptive','smooth','paced'].includes(saved)) pacing.value = saved;
 		pacing.addEventListener('change', () => {
 			setStorage('ledsim_pacing', pacing.value);
 			if (window.imageStreamActive) requestLedImageStart();
@@ -939,13 +956,18 @@ $(document).ready(function() {
 
 	// Legacy streams have no timestamps and always display the latest sample.
 	function receiveFrame(frame) {
-		const paced = (pacing?.value === 'smooth' || pacing?.value === 'paced') && Number.isFinite(frame.meta?.clockUs);
+		const adaptive = pacing?.value === 'adaptive';
+		const paced = (adaptive || pacing?.value === 'smooth' || pacing?.value === 'paced') && Number.isFinite(frame.meta?.clockUs);
 		if (timing) {
 			const depth = paced ? buffered.queue.length : Number(!!ready) + Number(decoding) + Number(!!newest);
 			frame.trace = timing.receive(frame.meta, performance.now(), depth);
 		}
 		if (paced) {
-			buffered.delay = pacing.value === 'paced' ? 120 : previewDelayMs;
+			if (buffered.adaptive !== adaptive) {
+				buffered.adaptive = adaptive;
+				buffered.reset();
+			}
+			if (!adaptive) buffered.delay = pacing.value === 'paced' ? 120 : previewDelayMs;
 			buffered.push(frame);
 			return;
 		}
@@ -1046,6 +1068,8 @@ $(document).ready(function() {
 		meter.textContent = input + ' · JPEG ' + delta('encoded') +
 			' · Video ' + browser(stats.drawn) + ' · Render ' + browser(stats.painted) +
 			' · LED TX ' + delta('sent') + ' fps';
+		if (pacing?.value === 'adaptive' && Number.isFinite(buffered.last))
+			meter.textContent += ' · Buffer ' + Math.round(buffered.delay) + ' ms';
 		if (meta.limit < (Number(rate.value) || 144)) meter.textContent += ' · Limited to ' + meta.limit;
 		meter.title = 'Instance ' + window.currentHyperHdrInstance + ' · ' + leds.length + ' addresses. ' +
 			'Buffers measures video buffer changes. Input includes repeated pictures. ' +

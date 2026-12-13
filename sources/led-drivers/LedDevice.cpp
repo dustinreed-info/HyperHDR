@@ -339,6 +339,8 @@ void LedDevice::disableDevice(bool toEmit)
 
 		switchOff();
 		close();
+		_blinkIndex = -1;
+		_lastLedValues.reset();
 
 		if (toEmit)
 			emit SignalEnableStateChanged(_isEnabled);
@@ -547,6 +549,17 @@ void LedDevice::handleSignalFinalOutputColorsReady(SharedOutputColors infinityLe
 	}
 }
 
+// Identification and shutdown must never modify input shared with the engine.
+// Reuse storage only when no asynchronous consumer still owns the previous frame.
+SharedOutputColors LedDevice::blackFrame(size_t count)
+{
+	using Frame = std::vector<linalg::aliases::float3>;
+	if (!_overrideColors || _overrideColors.use_count() != 1)
+		_overrideColors = std::make_shared<Frame>();
+	_overrideColors->assign(count, linalg::aliases::float3{0.f});
+	return _overrideColors;
+}
+
 int LedDevice::rewriteLEDs()
 {
 	using namespace linalg::aliases;
@@ -557,34 +570,30 @@ int LedDevice::rewriteLEDs()
 
 	if ((_newFrame2Send || _isRefreshEnabled) && _isEnabled && _isOn && _isDeviceReady && !_isDeviceInError)
 	{
-		_newFrame2Send = false;
-
-		auto copy = _lastLedValues;
-
-		if (_signalTerminate)
-		{			
-			std::fill(copy->begin(), copy->end(), float3{ 0.0f, 0.0f, 0.0f });
-		}
-		else if (_blinkIndex >= 0)
+		const bool manual = _newFrame2Send.exchange(false);
+		const bool terminating = _signalTerminate.load();
+		const bool identifying = _blinkIndex >= 0;
+		auto frame = _lastLedValues;
+		if (terminating)
+			frame = blackFrame(frame->size());
+		else if (identifying)
 		{
-			int64_t now = InternalClock::now();
-			if (_blinkTime + 4500 < now || _blinkTime > now || _blinkIndex >= static_cast<int>(copy->size()))
+			const auto elapsed = InternalClock::now() - _blinkTime;
+			if (elapsed < 0 || elapsed >= 4500 || size_t(_blinkIndex) >= frame->size())
 				_blinkIndex = -1;
 			else
 			{
-				std::fill(copy->begin(), copy->end(), float3{ 0.0f, 0.0f, 0.0f });
-				(*copy)[_blinkIndex] = (_blinkTime + 1500 > now) ? float3{ 1.0f, 0.0f, 0.0f } : (_blinkTime + 3000 > now) ? float3{ 0.0f, 1.0f, 0.0f } : float3{ 0.0f, 0.0f, 1.0f };
+				frame = blackFrame(frame->size());
+				(*frame)[_blinkIndex][elapsed / 1500] = 1.f;
 			}
-		}		
+		}
 
-		// Only periodic refreshes are replaceable. Manual updates, identification
-		// flashes, shutdown and direct writes must still reach the device.
-		if (_isRefreshEnabled && !_signalTerminate && _blinkIndex < 0 && deferRefresh(copy->size()))
+		// The first normal frame after identification must also bypass pacing.
+		if (_isRefreshEnabled && !manual && !terminating && !identifying && deferRefresh(*frame))
 			return 0;
-		if (!copy->empty())
-			retval = write(copy);
+		retval = write(frame);
 
-		if (_signalTerminate)
+		if (terminating)
 			disableDevice(false);
 
 		_computeStats.frames++;
@@ -598,11 +607,11 @@ int LedDevice::writeBlack(int numberOfBlack)
 	using namespace linalg::aliases;
 	int rc = -1;	
 
-	if (auto blacks = _lastLedValues; blacks != nullptr)
+	if (_lastLedValues && !_lastLedValues->empty())
 	{
 		Debug(_log, "Set LED strip to black/power off");
 
-		std::fill(blacks->begin(), blacks->end(), float3{ 0.0f, 0.0f, 0.0f });
+		auto blacks = blackFrame(_lastLedValues->size());
 
 		for (int i = 0; i < numberOfBlack; i++)
 		{
@@ -714,17 +723,23 @@ QString LedDevice::discoverFirst()
 
 void LedDevice::identifyLed(const QJsonObject& params)
 {
-	_blinkIndex = params["blinkIndex"].toInt(-1);
+	const int index = params["blinkIndex"].toInt(-1);
+	if (index < 0 && _blinkIndex < 0) return;
+	_blinkIndex = index;
+	_blinkTime = InternalClock::now();
+	_newFrame2Send = true;
+	rewriteLEDs();
 
-	if (_blinkIndex < 0)
+	// A static source can stop producing frames during the color test. Drive
+	// its remaining phases and restore the most recent picture even then.
+	if (_blinkIndex < 0 || !_lastLedValues) { _blinkIndex = -1; return; }
+	for (int ms : {1500, 3000, 4500})
 	{
-		_blinkIndex = -1;
-	}
-	else
-	{
-		_newFrame2Send = true;
-		_blinkTime = InternalClock::now();
-		rewriteLEDs();
+		QTimer::singleShot(ms, Qt::PreciseTimer, this, [this, start = _blinkTime]() {
+			if (_blinkIndex < 0 || _blinkTime != start) return;
+			_newFrame2Send = true;
+			rewriteLEDs();
+		});
 	}
 }
 

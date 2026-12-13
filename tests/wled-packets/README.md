@@ -211,3 +211,22 @@ The dashboard separates updates superseded within 2 ms from all replacements. A 
 **Adaptive RGBW** in ICE comparison is an optional Enhanced profile setting. Try it with Full precision. Small dark changes and the white output have a 24 ms smoothing time scale. White damping fades out between one and eight 8-bit input codes of change. A fully extinguished channel stays off. Bright tints use more RGB while preserving the estimated combined signal. Existing profiles work without this key. Before returning to firmware that requires exactly five Enhanced fields, restore a saved pre-R15 profile bank.
 
 **Limit queued RGBW64 updates** in WLED device settings is optional. On Linux and Android it checks the UDP socket queue during periodic output at 100 Hz or faster, up to 180 RGBW64 addresses. A nonempty queue can defer a refresh until 24 ms after the last submission. At the first clear tick, the latest colors are used. Multi-packet frames, manual writes, shutdown, and unsupported sockets use normal delivery. Sender counts measure successful submissions, excluding deferred ticks. Queue bytes include socket overhead. They cannot establish network delay.
+
+## R16 preview and output recovery
+
+**Adaptive** is an optional Live Preview mode. It starts with an 80 ms reserve and adjusts between 12 and 120 ms using excess arrival time relative to the lowest observed transit offset. The estimate decays by 20 ms per second on clean links. The viewer changes its delay gradually, drops overdue frames together with their overlays and resets its estimate when the stream changes. The footer shows the current reserve. Timing exports include its value at receipt in `bufferMs`. Live, Paced and Smooth keep their previous behavior.
+
+When experimental WLED queue limiting is enabled, an input transition into or out of black, a quarter-scale channel change at any address, or a change of at least one sixteenth at one eighth of the addresses bypasses the queue delay. The reference is the last successfully submitted input. `priorityWrites` counts bypass attempts. Actual bus timing depends on the network and receiver. Pacing remains off by default.
+
+Identification uses a separate frame, including on static input. The test runs red, green and blue for 1.5 seconds each. The latest input returns when the test ends or is canceled. Output shutdown sends black through separate storage as well.
+
+Run the following from the repository root.
+
+```sh
+python3 tests/wled-packets/test_output_override.py
+python3 tests/wled-packets/test_wled_pacing.py
+node tests/wled-packets/preview-buffer.cjs
+node tests/wled-packets/preview.cjs
+```
+
+The Python tests compile the actual device methods with a deterministic clock, an instrumented output and a simulated UDP queue. The first Node test covers network bursts and recovery. The second needs Chromium and Playwright.

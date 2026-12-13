@@ -24,7 +24,7 @@ protected:
 	bool init(QJsonObject deviceConfig) override;
 	int writeFiniteColors(const std::vector<ColorRgb>& ledValues) override;
 	std::pair<bool, int> writeInfiniteColors(SharedOutputColors nonlinearRgbColors) override;
-	bool deferRefresh(size_t count) override;
+	bool deferRefresh(const std::vector<linalg::aliases::float3>& colors) override;
 	bool powerOn() override;
 	bool powerOff() override;
 
@@ -46,6 +46,8 @@ private:
 	FrameIntervals _submissions;
 	std::atomic<uint32_t> _sent{0}, _errors{0};
 	std::atomic<uint32_t> _queueBusy{0}, _paced{0};
+	std::vector<linalg::aliases::float3> _lastPacedFrame;
+	std::atomic<uint32_t> _priorityWrites{0};
 	std::atomic<int> _peakQueued{-1};
 	std::atomic<bool> _adaptiveDdp{false};
 	QJsonObject outputStats() const override;

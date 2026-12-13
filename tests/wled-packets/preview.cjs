@@ -284,12 +284,18 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     assert.equal(saved.samples.length,1);
     assert.equal(saved.samples[0].result,'painted');
     assert(saved.samples[0].hold >= 105);
+    assert.equal(saved.samples[0].bufferMs,120);
     assert.equal(saved.samples[0].at,0);
     assert(!/clockUs|generation|leds|blob|overlay|data:image/.test(JSON.stringify(saved)));
     await page.evaluate(()=>$(hyperhdr).trigger('preview-reset'));
     assert.equal(await page.isDisabled('#leds_timing_export'),true);
     await page.click('#leds_timing');
     assert.equal(await page.isVisible('#leds_timing_panel'),false);
+    await page.selectOption('#leds_pacing','adaptive');
+    assert.deepEqual(await page.evaluate(()=>stored), ['ledsim_pacing','adaptive']);
+    await page.evaluate(()=>$(hyperhdr).trigger('preview-reset'));
+    await combined(8,'#223355');
+    await page.waitForFunction(()=>image_preview_canv.getContext('2d').getImageData(5,5,1,1).data[2]===85,null,{timeout:1800});
     await page.selectOption('#leds_pacing','live');
     assert.deepEqual(await page.evaluate(()=>stored), ['ledsim_pacing','live']);
     await page.evaluate(()=>{
