@@ -214,7 +214,7 @@ The dashboard separates updates superseded within 2 ms from all replacements. A 
 
 ## R16 preview and output recovery
 
-**Adaptive** is an optional Live Preview mode. It starts with an 80 ms reserve and adjusts between 12 and 120 ms using excess arrival time relative to the lowest observed transit offset. The estimate decays by 20 ms per second on clean links. The viewer changes its delay gradually, drops overdue frames together with their overlays and resets its estimate when the stream changes. The footer shows the current reserve. Timing exports include its value at receipt in `bufferMs`. Live, Paced and Smooth keep their previous behavior.
+**Adaptive** is an optional Live Preview mode. It starts with an 80 ms reserve and adjusts between 6 and 120 ms using excess arrival time relative to the lowest observed transit offset. The estimate decays by 20 ms per second on clean links. The viewer changes its delay gradually, drops overdue frames together with their overlays and resets its estimate when the stream changes. The footer shows the current reserve. Timing exports include its value at receipt in `bufferMs`. Live, Paced and Smooth keep their previous behavior.
 
 When experimental WLED queue limiting is enabled, an input transition into or out of black, a quarter-scale channel change at any address, or a change of at least one sixteenth at one eighth of the addresses bypasses the queue delay. The reference is the last successfully submitted input. `priorityWrites` counts bypass attempts. Actual bus timing depends on the network and receiver. Pacing remains off by default.
 
@@ -230,3 +230,9 @@ node tests/wled-packets/preview.cjs
 ```
 
 The Python tests compile the actual device methods with a deterministic clock, an instrumented output and a simulated UDP queue. The first Node test covers network bursts and recovery. The second needs Chromium and Playwright.
+
+## R17 congestion and preview timing
+
+With RGBW64 DDP at 100 Hz or faster, the Linux sender counts stretches of at least 50 ms when every sampled socket queue reading is positive. A clear reading, unsupported query or more than 20 ms between readings breaks the stretch. Live Preview shows these counts under Timing → Link WLED and exports the difference as `queueRuns50`. Each observation measures queued socket memory. It cannot locate a radio fault or establish packet expiry. The counter works with queue limiting off.
+
+Adaptive now settles at 6 ms on a clean connection and reserves up to 120 ms on a variable one. It allows 24 ms of catch-up for a late image, which can avoid losing a draw when three frames arrive together. Live and fixed buffers retain their behavior.

@@ -4,9 +4,40 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <atomic>
 
 namespace DdpPacing
 {
+	// A busy sample alone is normal. Count one run when every observation
+	// stays busy for 50 ms. Missing ticks must not turn idle time into a run.
+	// The driver thread owns the history. Other threads read only the count.
+	class QueuePressure
+	{
+	public:
+		void record(bool busy, uint32_t now)
+		{
+			if (!busy || !_active || now - _last > 20)
+			{
+				_first = now;
+				_counted = false;
+			}
+			_active = busy;
+			_last = now;
+			if (busy && !_counted && now - _first >= 50)
+			{
+				_counted = true;
+				++_runs;
+			}
+		}
+
+		uint32_t runs() const { return _runs.load(); }
+
+	private:
+		bool _active = false, _counted = false;
+		uint32_t _first = 0, _last = 0;
+		std::atomic<uint32_t> _runs{0};
+	};
+
 	// Leave normal refreshes untouched as soon as the kernel queue drains.
 	// The age limit is measured from an actual successful submission.
 	inline bool defer(int queuedBytes, uint32_t ageMs, int intervalMs)

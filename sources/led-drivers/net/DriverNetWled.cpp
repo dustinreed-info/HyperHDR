@@ -175,7 +175,11 @@ bool DriverNetWled::deferRefresh(const std::vector<linalg::aliases::float3>& col
 		const auto fd = _udpSocket->socketDescriptor();
 		int bytes = 0;
 		if (fd < 0 || ioctl(int(fd), TIOCOUTQ, &bytes) != 0 || bytes < 0)
+		{
+			_pressure.record(false, 0);
 			return false;
+		}
+		_pressure.record(bytes > 0, FrameIntervals::now());
 		if (bytes > _peakQueued.load()) _peakQueued = bytes;
 		if (bytes > 0) ++_queueBusy;
 		if (_adaptiveDdp.load() && DdpPacing::defer(bytes, _submissions.age(), _currentInterval))
@@ -190,7 +194,7 @@ bool DriverNetWled::deferRefresh(const std::vector<linalg::aliases::float3>& col
 		}
 	}
 #else
-	(void)count;
+	(void)colors;
 #endif
 	return false;
 }
@@ -211,6 +215,7 @@ QJsonObject DriverNetWled::outputStats() const
 	{
 		stats["queuePeakBytes"] = peak;
 		stats["queueBusy"] = double(_queueBusy.load());
+		stats["queueRuns50"] = double(_pressure.runs());
 		stats["adaptiveDdp"] = _adaptiveDdp.load();
 		stats["paced"] = double(_paced.load());
 		stats["priorityWrites"] = double(_priorityWrites.load());
@@ -223,6 +228,7 @@ QJsonObject DriverNetWled::outputStats() const
 bool DriverNetWled::powerOn()
 {
 	_lastPacedFrame.clear();
+	_pressure.record(false, 0);
 	Debug(_log, "");
 
 	_restApi->setPath("");

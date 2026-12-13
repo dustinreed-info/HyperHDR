@@ -68,6 +68,8 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     assert.equal(await page.evaluate(()=>wantOutput), false);
     await page.evaluate(()=> document.getElementById('leds_toggle_live_video').click());
     await page.selectOption('#leds_stage','sampling');
+    await page.mouse.move(1279,719);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert.deepEqual(await page.evaluate(()=>[wantSampling,wantOutput]), [true,false]);
     await page.evaluate(async () => {
       window.labels = [];

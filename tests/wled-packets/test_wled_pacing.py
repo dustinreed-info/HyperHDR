@@ -21,6 +21,7 @@ fixture = r'''
 #include <vector>
 #include <linalg.h>
 #include <led-drivers/net/DdpPacing.h>
+#include <utils/FrameIntervals.h>
 #define TIOCOUTQ 1
 int queueBytes = 2304;
 int ioctl(int, int, int* result) { *result = queueBytes; return queueBytes < 0 ? -1 : 0; }
@@ -39,6 +40,7 @@ struct Mock {
 };
 struct DriverNetWled {
     Frame _lastPacedFrame;
+    DdpPacing::QueuePressure _pressure;
     bool _useDdp=true, _ddp16bit=true, _enable_ice_rgbw=true;
     std::atomic<unsigned> _sent{1};
     unsigned _ledCount=165, _queueBusy=0, _paced=0, _priorityWrites=0;
@@ -101,4 +103,8 @@ with tempfile.TemporaryDirectory() as temp:
                     '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-x', 'c++', '-', '-o', exe],
                    cwd=root, input=fixture, text=True, check=True)
     subprocess.run([exe], check=True)
+    # Compile the fallback on hosts with the Linux ioctl too.
+    unsupported = fixture.replace('#define TIOCOUTQ 1', '#undef TIOCOUTQ')
+    subprocess.run(['g++', '-std=c++20', '-Iinclude', '-Iexternal/linalg', '-fsyntax-only',
+                    '-x', 'c++', '-'], cwd=root, input=unsupported, text=True, check=True)
 print('Busy queue, flash, one-tick blackout, input reuse, write failure, multi-packet and fallback passed')

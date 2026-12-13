@@ -5,6 +5,16 @@
 
 int main()
 {
+	DdpPacing::QueuePressure pressure;
+	for (unsigned t = 0; t < 50; t += 5) pressure.record(true, t);
+	assert(pressure.runs() == 0);
+	for (unsigned t = 50; t < 400; t += 5) pressure.record(true, t);
+	assert(pressure.runs() == 1);
+	pressure.record(false, 400);
+	for (unsigned t : {410,420,430,440,470,480,490}) pressure.record(true,t);
+	assert(pressure.runs() == 1);
+	for (unsigned t = 0; t <= 70; t += 10) pressure.record(true, UINT32_MAX - 22U + t);
+	assert(pressure.runs() == 2);
 	for (int tick : {0, 6, 8, 10, 12, 16})
 		for (int pending : {-1, 0, 2304})
 			for (unsigned age = 0; age <= 50; ++age)

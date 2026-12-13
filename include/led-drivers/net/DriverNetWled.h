@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <utils/FrameIntervals.h>
+#include <led-drivers/net/DdpPacing.h>
 
 #include <led-drivers/LedDevice.h>
 #include <led-drivers/InfiniteColorEngineRgbw.h>
@@ -44,6 +45,7 @@ private:
 	bool _wledStreamOnly = false;
 	std::atomic<int> _handoffMs{0};
 	FrameIntervals _submissions;
+	DdpPacing::QueuePressure _pressure;
 	std::atomic<uint32_t> _sent{0}, _errors{0};
 	std::atomic<uint32_t> _queueBusy{0}, _paced{0};
 	std::vector<linalg::aliases::float3> _lastPacedFrame;

@@ -97,6 +97,7 @@ class PreviewDelivery {
 		const fresh = rate(shown, ms);
 		const rapid = d('rapidReplacements'), guarded = d('pushAfterHold');
 		const busy = diff(data.output,old.output,'queueBusy'), paced = diff(data.output,old.output,'paced');
+		const queueRuns50 = diff(data.output,old.output,'queueRuns50');
 		const priorityWrites = diff(data.output,old.output,'priorityWrites');
 		const status = diff(data.output,old.output,'errors') > 0 ? 'Local send errors'
 			: diff(w,prev,'drop') > 0 || diff(w,prev,'discard') > 0 ? 'Controller rejected updates'
@@ -106,10 +107,11 @@ class PreviewDelivery {
 			: diff(w,prev,'gaps') > 0 ? 'Controller arrival gaps'
 			: busy > 2 ? 'Sender queue busy'
 			: replaced > shown / 4 ? 'Updates replaced before display' : 'No major gaps detected';
-		nearest.delivery = {input, sent, fresh, replaced, rapid, guarded, busy, paced, priorityWrites,
+		nearest.delivery = {input, sent, fresh, replaced, rapid, guarded, busy, paced, priorityWrites, queueRuns50,
 			sampleAgeMs:Math.round(w.sampleAge), offsetMs:Math.round(offset), durationMs:Math.round(ms)};
 		return 'Input ' + (input ?? '–') + ' · TX ' + (sent ?? '–') + ' · Fresh ' + fresh + '/s · ' +
 			replaced + ' replaced in ' + (ms/1000).toFixed(1) + ' s · Sample ' + Math.round(w.sampleAge) + ' ms old · ' + status +
+			(queueRuns50 > 0 ? ' · TX queue ≥50 ms ×' + queueRuns50 : '') +
 			(priorityWrites > 0 ? ' · ' + priorityWrites + ' pacing bypasses' : '');
 	}
 }
@@ -121,6 +123,9 @@ function skipPreview(frame, reason = 'skipped') {
 // Absorb short delivery gaps on the viewer only. Up to 24 compressed samples
 // cover 150 ms at 144 Hz. Decode serially and keep at most three bitmaps.
 const previewDelayMs = 150, lateToleranceMs = 10;
+// Adaptive permits one short catch-up draw after a burst. Fixed playback
+// modes keep their usual drop threshold. This also bounds decode backlog.
+const adaptiveLateMs = 24;
 class PreviewBuffer {
 	constructor(decode, present, alreadyDrawn) {
 		this.delay = previewDelayMs;
@@ -168,8 +173,8 @@ class PreviewBuffer {
 			this.peakLag = Math.max(lag, this.peakLag - elapsed * 0.02);
 			// Allow one short hitch to avoid holding every frame for the whole
 			// worst-case transit delay. Slew gradually to avoid a visible jump.
-			const target = Math.max(12, Math.min(120, this.peakLag - 12));
-			this.delay += Math.max(-elapsed * 0.08, Math.min(elapsed * 0.25, target - this.delay));
+			const target = Math.max(6, Math.min(120, this.peakLag - 16));
+			this.delay += Math.max(-elapsed * 0.08, Math.min(elapsed * 0.3, target - this.delay));
 		}
 		if (frame.trace) frame.trace.bufferMs = Math.round(this.delay);
 		this.last = clock;
@@ -187,7 +192,7 @@ class PreviewBuffer {
 		if (next < 0 || next >= 3) return;
 		// Preserve decoded frames for paint. When decoding lags behind input,
 		// skip directly to the last overdue JPEG instead of decoding a backlog.
-		const overdue = performance.now() - this.offset - this.delay - lateToleranceMs;
+		const overdue = performance.now() - this.offset - this.delay - (this.adaptive ? adaptiveLateMs : lateToleranceMs);
 		while (this.queue[next + 1]?.time < overdue) {
 			const old = this.queue.splice(next, 1)[0];
 			skipPreview(old);
@@ -225,7 +230,7 @@ class PreviewBuffer {
 	tick() {
 		this.animation = 0;
 		const target = performance.now() - this.offset - this.delay;
-		while (this.queue[1]?.ready && this.queue[1].time < target - lateToleranceMs) this.discard();
+		while (this.queue[1]?.ready && this.queue[1].time < target - (this.adaptive ? adaptiveLateMs : lateToleranceMs)) this.discard();
 		if (this.queue[0]?.ready && this.queue[0].time <= target + 6) {
 			const frame = this.queue.shift();
 			this.bytes -= frame.blob.size;
