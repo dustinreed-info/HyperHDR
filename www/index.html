@@ -367,6 +367,13 @@
 					</div>
 					<div data-role="footer" style="text-align: center;">
 						<div id="leds_rates" style="width:100%;min-height:1.5em;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.4"></div>
+						<div id="leds_timing_panel" hidden style="margin:3px auto 6px;max-width:840px;text-align:left;font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums">
+							<div style="display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px">
+								<span id="leds_timing_stats" style="flex:1 1 230px">Waiting for preview samples</span>
+								<button type="button" id="leds_timing_export" class="btn btn-secondary btn-sm" disabled title="Download recent timing values only. No images, colors or device identifiers.">Save JSON</button>
+							</div>
+							<canvas id="leds_timing_plot" role="img" aria-label="Recent frame gaps in milliseconds" style="width:100%;height:60px;display:block;background:#101b29;border-radius:4px;margin-top:3px"></canvas>
+						</div>
 						<select id="leds_rate" class="form-select form-select-sm w-auto d-inline-block align-middle" aria-label="Preview rate limit" title="Maximum preview rate. Actual video rate depends on capture, network and display.">
 							<option value="0">Auto</option>
 							<option value="30">30 FPS</option>
@@ -374,8 +381,9 @@
 							<option value="120">120 FPS</option>
 							<option value="144">144 FPS</option>
 						</select>
-						<select id="leds_pacing" class="form-select form-select-sm w-auto d-inline-block align-middle" aria-label="Preview timing" title="Smooth adds 150 ms to the preview to absorb network pauses. Physical LEDs are unaffected.">
+						<select id="leds_pacing" class="form-select form-select-sm w-auto d-inline-block align-middle" aria-label="Preview timing" title="Paced and Smooth buffer the preview to absorb network pauses. Physical LEDs are unaffected.">
 							<option value="live">Live</option>
+							<option value="paced">Paced +120 ms</option>
 							<option value="smooth">Smooth +150 ms</option>
 						</select>
 						<select id="leds_stage" class="form-select form-select-sm w-auto align-middle" aria-label="Preview signal" title="Sampling map shows the applied crop and sample bounds. Point at the video to inspect preview RGB. ICE output is before WLED brightness." hidden>
@@ -395,6 +403,7 @@
 						<button type="button" class="btn btn-danger btn-sm" id="leds_toggle_num"><svg data-src="svg/light_source_show_numbers.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_2">LEDs number</span></button>
 						<button type="button" class="btn btn-danger btn-sm" id="leds_toggle_live_video"><svg data-src="svg/button_play.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_3">Live video</span></button>
 						<button type="button" class="btn btn-success btn-sm" id="leds_brighter" aria-label="Brighter preview" aria-pressed="true" title="Brighten video and Mapped input here only. RGB readings, screenshots and LED output stay unchanged."><svg data-src="svg/sun.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span>Brighter</span></button>
+						<button type="button" class="btn btn-secondary btn-sm" id="leds_timing" aria-expanded="false" aria-controls="leds_timing_panel" title="Show frame gaps and browser latency">Timing</button>
 						<button type="button" class="btn btn-info btn-sm" id="leds_screenshot"><svg data-src="svg/button_download.svg" style="width:14px;" fill="currentColor" class="svg4hyperhdr"></svg><span id="vid_btn_4">Screenshot</span></button>
 					</div>
 				</div>

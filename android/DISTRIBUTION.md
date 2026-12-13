@@ -1,11 +1,11 @@
-# Android TV dev27 source and notices
+# Android TV dev28 source and notices
 
-The [dev27 prerelease](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev27) contains the full application, the optional offline probe, SHA256SUMS, a source archive with Git submodules, the matching Qt Base source and a notices archive. GitHub's automatic source downloads omit submodule contents. Use **Ambilight-R13-Android-dev27-source.zip** or clone the tag recursively.
+The [dev28 prerelease](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev28) contains the full application, the optional offline probe, SHA256SUMS, a source archive with Git submodules, the matching Qt Base source and a notices archive. GitHub's automatic source downloads omit submodule contents. Use **Ambilight-R14-Android-dev28-source.zip** or clone the tag recursively.
 
 ## Components
 
 * HyperHDR uses the [MIT license](../LICENSE). See [third-party notices](../3RD_PARTY_LICENSES) and the licenses in the individual source directories. Keep those notices with copies.
-* The full APK uses **Qt Base 6.8.3** under the GNU Lesser General Public License version 3. It contains shared Qt Core and Network libraries and code from Qt6Android.jar and Qt6AndroidNetwork.jar. The [corresponding Qt source](https://github.com/dustinreed-info/HyperHDR/releases/download/android-tv-dev27/qtbase-everywhere-src-6.8.3.tar.xz) is the unmodified [Qt archive](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/). The notices include the LGPL and GPL version 3 texts in the Qt/LICENSES directory. See [Qt's open source licensing information](https://www.qt.io/development/open-source-lgpl-obligations).
+* The full APK uses **Qt Base 6.8.3** under the GNU Lesser General Public License version 3. It contains shared Qt Core and Network libraries and code from Qt6Android.jar and Qt6AndroidNetwork.jar. The [corresponding Qt source](https://github.com/dustinreed-info/HyperHDR/releases/download/android-tv-dev28/qtbase-everywhere-src-6.8.3.tar.xz) is the unmodified [Qt archive](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/). The notices include the LGPL and GPL version 3 texts in the Qt/LICENSES directory. See [Qt's open source licensing information](https://www.qt.io/development/open-source-lgpl-obligations).
 * Android NDK 27.2.12479018 supplies the shared C++ runtime. The NDK notices accompany this release.
 * [libjpeg-turbo 3.1.1](https://github.com/libjpeg-turbo/libjpeg-turbo/tree/7723f50f3f66b9da74376e6d8badb6162464212c) is linked statically. This software is based in part on the work of the Independent JPEG Group. See LICENSE.md and README.ijg in the libjpeg-turbo directory of the notices.
 * [ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3) encodes the local web address for the QR code. Its Apache License version 2.0 is in the ZXing directory of the notices.
