@@ -58,6 +58,12 @@ int main() {
                 assert(off.contains("live") && !off["live"].toBool());
                 if (restore) assert(off == driver._configBackup.object());
                 else assert(!off["on"].toBool() && !off.contains("bri"));
+                driver._configBackup = QJsonDocument(QJsonObject{{"on", false}, {"bri", 42}, {"transition", 7}});
+                auto savedOff = QJsonDocument::fromJson(driver.getOnOffRequest(false).toUtf8()).object();
+                assert(savedOff.contains("tt") == (timeout && restore));
+                if (timeout && restore) assert(savedOff["tt"].toInt(-1) == 0);
+                if (restore) assert(savedOff["transition"].toInt() == 7 && savedOff["bri"].toInt() == 42);
+                assert(!driver._configBackup.object().contains("tt"));
             }
 }
 """

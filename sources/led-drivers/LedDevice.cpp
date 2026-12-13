@@ -313,7 +313,6 @@ void LedDevice::stop()
 	Debug(_log, "Stop device");
 	
 	stopRefreshTimer();
-	stopRetryTimer();
 	disable();
 
 	Info(_log, " Stopped LedDevice '{:s}'", (_activeDeviceType));
@@ -321,10 +320,8 @@ void LedDevice::stop()
 
 void LedDevice::disable()
 {
-#ifdef __ANDROID__
-	// A pending reconnect must not take over the strip after the source expired.
+	// A pending reconnect must not take over the strip after output is disabled.
 	stopRetryTimer();
-#endif
 	Debug(_log, "Disable the device");	
 	disableDevice(true);
 }

@@ -1,3 +1,91 @@
+// Absorb short delivery gaps on the viewer only. Up to 24 compressed samples
+// cover 150 ms at 144 Hz. Decode serially and keep at most three bitmaps.
+class PreviewBuffer {
+	constructor(decode, present, alreadyDrawn) {
+		this.alreadyDrawn = alreadyDrawn;
+		this.decode = decode;
+		this.present = present;
+		this.queue = [];
+		this.reset();
+	}
+
+	// A pending decode owns its own frame, even after a source change.
+	reset() {
+		cancelAnimationFrame(this.animation);
+		this.animation = 0;
+		this.offset = Infinity;
+		this.last = -Infinity;
+		this.bytes = 0;
+		while (this.queue.length) this.discard();
+	}
+
+	discard() {
+		const old = this.queue.shift();
+		this.bytes -= old.blob.size;
+		old.bitmap?.close?.();
+	}
+
+	// The two clocks have unrelated origins. The lowest observed transit
+	// offset gives a local deadline that doesn't drift later after a stall.
+	push(frame) {
+		const clock = frame.meta.clockUs / 1000;
+		if (!Number.isFinite(clock) || frame.blob.size > 4194304) return;
+		const now = performance.now();
+		if (clock < this.last || clock - this.last > 500 || now - clock - this.offset > 500)
+			this.reset();
+		this.last = clock;
+		this.offset = Math.min(now - clock, this.offset);
+		frame.time = clock;
+		while (this.queue.length >= 24 || this.bytes + frame.blob.size > 4194304) this.discard();
+		this.bytes += frame.blob.size;
+		this.queue.push(frame);
+		this.pump();
+	}
+
+	// Skip corrupt frames without losing the next JPEG or its matching LEDs.
+	async pump() {
+		if (this.decoding) return;
+		const frame = this.queue.slice(0, 3).find(f => !f.ready);
+		if (!frame) return;
+		this.decoding = true;
+		try {
+			// A still picture can carry new LEDs without a new JPEG. The full
+			// viewer retains the image on its own canvas. A compositing viewer
+			// needs the bitmap every time it paints an overlay.
+			const bitmap = this.alreadyDrawn?.(frame.blob) ? null : await this.decode(frame.blob);
+			if (this.queue.includes(frame)) {
+				frame.ready = true;
+				frame.bitmap = bitmap;
+				if (!this.animation) this.animation = requestAnimationFrame(() => this.tick());
+			} else bitmap?.close?.();
+		} catch (_) {
+			const index = this.queue.indexOf(frame);
+			if (index !== -1) {
+				this.queue.splice(index, 1);
+				this.bytes -= frame.blob.size;
+			}
+		} finally {
+			this.decoding = false;
+			this.pump();
+		}
+	}
+
+	// Allow small variations around vsync. Drop overdue samples together
+	// with their overlays if the tab or the display cannot keep up.
+	tick() {
+		this.animation = 0;
+		const target = performance.now() - this.offset - 150;
+		while (this.queue[1]?.ready && this.queue[1].time < target - 10) this.discard();
+		if (this.queue[0]?.ready && this.queue[0].time <= target + 6) {
+			const frame = this.queue.shift();
+			this.bytes -= frame.blob.size;
+			this.present(frame);
+			this.pump();
+		}
+		if (this.queue[0]?.ready) this.animation = requestAnimationFrame(() => this.tick());
+	}
+}
+
 $(document).ready(function() {
 
 	var dialog;
@@ -244,7 +332,7 @@ $(document).ready(function() {
 	};
 
 	function takeCareButton() {
-		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 670 : 906);
+		const compact = $('#live_preview_dialog').outerWidth() < (stage.hidden ? 824 : 1060);
 		$('#leds_brighter span').toggleClass('visually-hidden', compact);
 		const labels = ['toggleleds', 'togglelednumber', 'togglelivevideo', 'screenshot'];
 		labels.forEach((key, i) => {
@@ -674,6 +762,25 @@ $(document).ready(function() {
 	let header, lastBlob, lastDrawn, stats, hiddenStreams, pendingOverlay, overlayAnimation;
 	const meter = document.getElementById('leds_rates');
 	const rate = document.getElementById('leds_rate');
+	const pacing = document.getElementById('leds_pacing');
+	const buffered = new PreviewBuffer(decodeImage, presentFrame, blob => videoReady && blob === lastDrawn);
+	if (pacing) {
+		if (getStorage('ledsim_pacing') === 'smooth') pacing.value = 'smooth';
+		pacing.addEventListener('change', () => {
+			setStorage('ledsim_pacing', pacing.value);
+			if (window.imageStreamActive) requestLedImageStart();
+		});
+	}
+
+	// Legacy streams have no timestamps and always display the latest sample.
+	function receiveFrame(frame) {
+		if (pacing?.value === 'smooth' && Number.isFinite(frame.meta?.clockUs)) {
+			buffered.push(frame);
+			return;
+		}
+		newest = frame;
+		decodeNewest();
+	}
 	// The footer wraps when the dialog is narrow or the translated controls
 	// change size. Refit against the settled height, also on the initial open.
 	const footerResize = window.ResizeObserver && new ResizeObserver(() => {
@@ -684,6 +791,7 @@ $(document).ready(function() {
 
 	function resetFrames() {
 		++epoch;
+		buffered.reset();
 		cancelAnimationFrame(animation);
 		if (overlayAnimation) cancelAnimationFrame(overlayAnimation);
 		overlayAnimation = pendingOverlay = null;
@@ -751,9 +859,13 @@ $(document).ready(function() {
 		feedTimer = setInterval(function() {
 			if (!window.imageStreamActive || !modalOpened) return stopFeed();
 			if (Date.now() - lastFeedFrame > 2000) {
+				// A silent interval does not reset the server's JPEG reference.
+				// Retain it only within this generation for a metadata-only return.
+				const retained = lastBlob;
 				resetFrames();
+				lastBlob = retained;
 				resetImage();
-				if (hasAndroidStatus) ledsCanvasNodeCtx.clear();
+				ledsCanvasNodeCtx.clear();
 				explainIdle();
 			}
 		}, 2000);
@@ -796,7 +908,7 @@ $(document).ready(function() {
 	function measure(meta, drawn) {
 		if (!meta) return;
 		const now = performance.now();
-		if (!stats || meta.capture < stats.base.capture || meta.sent < stats.base.sent) {
+		if (!stats || meta.clockUs < stats.base.clockUs || meta.capture < stats.base.capture || meta.sent < stats.base.sent) {
 			stats = {base:meta, start:now, drawn:0, painted:0};
 			return;
 		}
@@ -807,16 +919,18 @@ $(document).ready(function() {
 		const delta = key => Number.isFinite(meta[key]) && Number.isFinite(stats.base[key])
 			? Math.round((meta[key] - stats.base[key]) / seconds) : '–';
 		const browser = n => Math.round(n * 1000 / (now - stats.start));
-		const input = meta.bufferFps > 0 ? 'Capture ' + Math.round(meta.bufferFps) : 'Input ' + delta('capture');
+		const buffers = Number.isFinite(meta.bufferFps) ? 'Buffers ' + Math.round(meta.bufferFps) + ' · ' : '';
+		const input = buffers + 'Input ' + delta('capture');
 		const source = meta.androidCapture === 24 ? 'HDMI edge color estimate · ' :
 			meta.androidCapture === 23 ? 'Video color grid · ' : '';
 		meter.textContent = source + input + ' · JPEG ' + delta('encoded') +
 			' · Video ' + browser(stats.drawn) + ' · Render ' + browser(stats.painted) +
 			' · LED TX ' + delta('sent') + ' fps';
 		if (meta.limit < (Number(rate.value) || 144)) meter.textContent += ' · Limited to ' + meta.limit;
-		meter.title = 'Capture counts observed video buffer changes. Input deliveries ' + delta('capture') +
-			'/s. JPEG encodes · new video draws · preview paints · LED submissions. ' +
-			'Repeated samples ' + delta('repeats') + '/s. Server ' + (meta.ageUs / 1000).toFixed(1) +
+		meter.title = 'Instance ' + window.currentHyperHdrInstance + ' · ' + leds.length + ' addresses. ' +
+			'Buffers measures video buffer changes. Input includes repeated pictures. ' +
+			'JPEG encodes · new video draws · preview paints · LED submissions. ' +
+			'Repeats ' + delta('repeats') + '/s. Skips ' + delta('skips') + '/s. Server ' + (meta.ageUs / 1000).toFixed(1) +
 			' ms. JPEG ' + (meta.jpegUs / 1000).toFixed(1) + ' ms.' +
 			(meta.outputAgeMs == null ? '' : ' ICE sample age ' + meta.outputAgeMs + ' ms.');
 		stats = {base:meta, start:now, drawn:0, painted:0};
@@ -826,11 +940,16 @@ $(document).ready(function() {
 		animation = 0;
 		const frame = ready;
 		ready = null;
-		if (!frame) return;
+		if (frame) presentFrame(frame);
+	}
+
+	// Each bitmap stays paired with its own metadata in both timing modes.
+	function presentFrame(frame) {
 		const {bitmap, meta, blob} = frame;
 		try {
 			if (!valid(meta)) return;
-			if (bitmap) {
+			const draw = !!bitmap && (!videoReady || blob !== lastDrawn);
+			if (draw) {
 				const w = bitmap.naturalWidth || bitmap.width, h = bitmap.naturalHeight || bitmap.height;
 				if (imageWidth !== w || imageHeight !== h) fitFrame(w, h);
 				imageCanvasNodeCtx.drawImage(bitmap, 0, 0, canvas_width, canvas_height);
@@ -840,7 +959,7 @@ $(document).ready(function() {
 			lastFeedFrame = Date.now();
 			if (meta && window.ledStreamActive) drawOverlay(meta);
 			if (meta) ledsCanvasNodeCtx.canvas.dataset.generation = String(meta.generation);
-			measure(meta, !!bitmap);
+			measure(meta, draw);
 		} finally {
 			bitmap?.close?.();
 			decodeNewest();
@@ -907,8 +1026,7 @@ $(document).ready(function() {
 		// Start server deltas at receipt while counting browser draws at paint.
 		if (!stats) stats = {base:meta, start:performance.now(), drawn:0, painted:0};
 		if (!meta.repeat || !lastBlob) return;
-		newest = {blob:lastBlob, meta};
-		decodeNewest();
+		receiveFrame({blob:lastBlob, meta});
 	});
 
 	$(window.hyperhdr).on("cmd-image-stream-frame", event => {
@@ -917,8 +1035,7 @@ $(document).ready(function() {
 		if (!modalOpened) return requestLedImageStop();
 		if (!valid(meta) || (!meta && window.previewGeneration)) return;
 		lastBlob = event.response;
-		newest = {blob:lastBlob, meta};
-		decodeNewest();
+		receiveFrame({blob:lastBlob, meta});
 	});
 
 	$(window.hyperhdr).on("cmd-ledcolors-ledstream-update", event => {

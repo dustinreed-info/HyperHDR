@@ -374,6 +374,10 @@
 							<option value="120">120 FPS</option>
 							<option value="144">144 FPS</option>
 						</select>
+						<select id="leds_pacing" class="form-select form-select-sm w-auto d-inline-block align-middle" aria-label="Preview timing" title="Smooth adds 150 ms to the preview to absorb network pauses. Physical LEDs are unaffected.">
+							<option value="live">Live</option>
+							<option value="smooth">Smooth +150 ms</option>
+						</select>
 						<select id="leds_stage" class="form-select form-select-sm w-auto align-middle" aria-label="Preview signal" title="Sampling map shows the applied crop and sample bounds. Point at the video to inspect preview RGB. ICE output is before WLED brightness." hidden>
 							<option value="input">Mapped input</option>
 							<option value="sampling">Sampling map</option>

@@ -179,3 +179,17 @@ python3 tests/wled-packets/preview_bench.py ws://HOST:8090/ --instance 1 --pacin
 ```
 
 Compare the counts within 2 ms, above 16 ms and above 50 ms at each stage. The first stage records successfully submitted frames. Receiver callback counts datagrams. Compare these directly only for one datagram per frame, up to 180 RGBW64 LEDs. Host and device windows have separate endpoints. A histogram cannot pair a particular submission with an arrival. Receiver timing statistics can lag by a cache interval. The fresh presentation count excludes dither repeats and packets replaced before show. The Overview and its export also show the sender's short and long intervals per second. IPv4 TOS 160 corresponds to the requested CS5 marking. This is socket readback. Confirming network treatment requires additional evidence.
+
+### Live and Smooth timing
+
+The browser defaults to **Live**, which keeps the newest available frame. Select **Smooth +150 ms** to absorb short delivery gaps. The viewer holds up to 24 JPEG samples within 4 MiB and decodes at most three frames ahead. These are browser limits. No smoothing delay is added to the physical LED path. A slow browser or a stall longer than the buffer can still skip frames. The timing choice is saved in that browser. Set it to Live for the lowest preview latency.
+
+Run `node tests/wled-packets/preview-buffer.cjs` for deterministic burst, overflow, invalid input and restart cases. The existing `preview.cjs` Chromium test exercises the default path.
+
+For a standalone viewer, use `python3 resources/scripts/portable_preview.py Viewer.html --target "TV" 192.168.1.20 1` with the intended LAN address and active instance number. Repeat the target option for more devices. This generated file defaults to Smooth, has no persistence, and contains the private addresses. Open it locally in a browser with createImageBitmap support. Allow local network access if prompted and check the displayed destination before signing in. Use a trusted LAN because WebSocket traffic on port 8090 is unencrypted. The viewer reads the layout after login and subscribes to a session-specific preview. It cannot start capture, change outputs or renew Android consent. Closing the page ends the connection.
+
+The `?preview=1` link opens the viewer after login. Confirm the selected instance, especially on systems with more than one output. Hover over the frame counters to check the instance, address count, skips and repeats. Buffer changes count video plane rotations. Input counts deliveries and can include still pictures. Smooth reuses the displayed JPEG on metadata-only repeats and keeps the LEDs on their own clock. Closing the stream or changing the generation clears the reference.
+
+### Optional WLED handoff
+
+Keep the existing settings for the legacy power behavior. With DDP and WLED realtime timeout enabled, the additional stream-only option leaves power, brightness, presets and restoration to WLED. HyperHDR checks that realtime reception is enabled with a finite timeout before streaming. During shutdown it sends neither a final black frame nor a saved state. Check the reported `handoffMs` on the output in the ambilight response. This duration excludes any transition performed by the controller. The option defaults to off. A saved off state in the regular timeout mode uses a one-time immediate transition on restore.
