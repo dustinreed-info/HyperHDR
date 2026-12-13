@@ -77,6 +77,14 @@
 			"options": { "dependencies": { "useDdp": true } },
 			"propertyOrder": 6.6
 		},
+		"wledStreamOnly": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledStreamOnly",
+			"default": false,
+			"options": { "dependencies": { "useDdp": true, "useWledTimeout": true } },
+			"propertyOrder": 6.7
+		},
 		"enable_ice_rgbw": {
 			"type": "boolean",
 			"format": "checkbox",

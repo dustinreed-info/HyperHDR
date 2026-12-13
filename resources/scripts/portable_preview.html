@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src {{targets}}; form-action 'none'; base-uri 'none'">
+<title>HyperHDR · Live Preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e7eef4;background:#0b1016;font:15px system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:clamp(12px,3vw,32px)}
+header,form,.controls,.split{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.split{justify-content:space-between}h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.04em;margin:0}
+small,p,output{color:#a1b3c4;font-size:14px;line-height:1.6}small{letter-spacing:.12em}
+section{background:#131d28;padding:14px;border:1px solid #283949;border-radius:16px;margin:20px 0}
+input,select,button{background:#0d151e;color:inherit;font:inherit;border:1px solid #405363;padding:10px;border-radius:9px;min-width:0;max-width:100%}
+input{flex:1 1 140px}button{cursor:pointer}button.primary{background:#71edcd;color:#0b1919;border-color:#71edcd;font-weight:650}
+button:disabled{opacity:.55;cursor:default}select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #71edcd}
+figure{background:#040608;aspect-ratio:16/9;margin:14px 0;border-radius:8px;overflow:hidden;position:relative;display:grid;place-items:center}
+canvas{display:block;position:absolute;width:100%;height:100%;object-fit:contain}
+#status{color:#71edcd}output{font-variant-numeric:tabular-nums}.controls{padding-bottom:12px}
+p{margin:6px 0}#empty{text-align:center;padding:12px;color:#a1b3c4}
+@media(max-width:540px){section{padding:10px}.controls select{flex:auto}form select{flex-basis:100%}}
+#zones{padding-top:14px;border-top:1px solid #344758;margin-top:12px}
+#zones h2{font-size:17px;margin:0 0 5px}
+#zoneDisplay{position:static;width:100%;height:auto;max-width:960px;margin:auto}
+#pointer{font-variant-numeric:tabular-nums;color:#a1b3c4;font-size:14px}
+</style>
+<main>
+<header><h1>Live Preview</h1><small>HyperHDR &nbsp; / &nbsp; R13</small></header>
+<section>
+<form id="connect">
+<select id="device" aria-label="Source">{{options}}</select>
+<input type="password" id="pass" placeholder="HyperHDR password" required autocomplete="off" aria-label="HyperHDR password">
+<button class="primary" id="start">Connect</button>
+<button type="button" id="stop" disabled>Stop</button>
+</form>
+<figure><span id="empty">Connect to see the current picture.</span><canvas id="screen" width="640" height="360"></canvas></figure>
+<div class="controls">
+<select id="timing" aria-label="Preview timing"><option value="smooth">Smooth +150 ms</option><option value="live">Live</option></select>
+<select id="stage" aria-label="LED overlay"><option value="input">Mapped input</option><option value="output">ICE output</option><option value="white">White only</option><option value="none">Video only</option></select>
+<select id="rate" aria-label="Preview rate"><option value="60">60 FPS</option><option value="30">30 FPS</option></select>
+<button type="button" id="full">Full screen</button>
+</div>
+<div class="split"><span id="status" role="status">Disconnected</span><output id="meter"></output></div>
+<div id="zones" hidden>
+<div class="split"><h2>Living room</h2><select id="placement" aria-label="LED placement">
+<option value="current">Current LED map</option><option value="floor">Floor layout estimate</option></select></div>
+<canvas id="zoneDisplay" width="960" height="372" aria-label="TV, bottom strip and two floor lamps"></canvas>
+<div class="split"><output id="pointer">Point at a group to inspect its value</output><small id="basis"></small></div>
+<p>Each block represents one address. The floor layout estimates colors from the picture with 12 right and 13 left groups below screen level. A separate sample is the latest reported LED output during a still picture. It expires after 1.4 seconds and is never drawn on the video. This view cannot change the lights.</p>
+</div>
+</section>
+<p id="hint"></p>
+<p>Smooth holds video and LED samples together for about 150 ms. Live favors the latest picture. Neither mode changes the lights.</p>
+<p>ICE estimates the mixed color before controller brightness. White shows combined white drive. The preview cannot measure light from the strip.</p>
+<p>Use on your trusted LAN only. The connection is unencrypted. The viewer saves no password, images or settings.</p>
+</main>
+<script>
+'use strict';
+{{timing}}
+const el = id => document.getElementById(id);
+const canvas = el('screen'), context = canvas.getContext('2d');
+let socket, layout, generation = 0, header, previous, latest, busy = false, shown;
+let start, draws, lastPaint;
+let stillFeed = null, stillTimer, stillSample, missingSince;
+
+// The native preview expires a sample after 500 ms. A paused picture can
+// refresh just before every 1 s keepalive. Ask the same server separately
+// for its actual submission, only while a repeated picture has no overlay.
+function stopStill() {
+    if (stillFeed !== null && socket?.readyState === WebSocket.OPEN) send('ledcolors','ledstream-stop');
+    clearTimeout(stillTimer);
+    stillFeed = stillSample = missingSince = null;
+}
+function hasOutput(meta) {
+    return meta?.rgbw && meta.white?.length===layout?.length && meta.leds?.length===3*layout?.length;
+}
+function inspectStill(meta) {
+    if (!['white','output'].includes(meta.overlay) || !el('device').selectedOptions[0].dataset.room ||
+        el('placement').value==='floor' || !meta.repeat || hasOutput(meta)) {
+        if (stillFeed!==null || missingSince!==null) stopStill();
+        return;
+    }
+    if (missingSince==null) missingSince=performance.now();
+    if (stillFeed===null && performance.now()-missingSince>500) {
+        stillFeed=1000+generation;
+        send('ledcolors','ledstream-start',{rgbw:true,interval:200,tan:stillFeed});
+    }
+    // Side samples are shown only in the separate diagram. Never pair
+    // asynchronously received LED values with a specific JPEG.
+    if (stillSample) showStill(stillSample);
+}
+function showStill(sample) {
+    drawRoom({...sample,overlay:el('stage').value},null);
+    el('basis').textContent=el('stage').selectedOptions[0].text+' · separate sample';
+    el('status').textContent='Still picture · see LED diagram';
+}
+function receiveStill(message) {
+    if (stillFeed===null || message.tan!==stillFeed || document.hidden ||
+        !hasOutput(message.result) || !Number.isFinite(message.result.outputAgeMs) ||
+        message.result.outputAgeMs < 0 || message.result.outputAgeMs > 500) return;
+    stillSample=message.result;
+    showStill(stillSample);
+    clearTimeout(stillTimer);
+    stillTimer=setTimeout(()=>{
+        stillSample=null;
+        if (stillFeed===null) return;
+        drawRoom({overlay:el('stage').value},null);
+        el('status').textContent='Waiting for LED data';
+    },1400-stillSample.outputAgeMs);
+}
+const buffer = new PreviewBuffer(blob => createImageBitmap(blob), display);
+
+// Draw the four physical outputs separately so overlapping screen samples
+// never hide a lower strip or lamp. Address zero is the TV's lower left.
+const roomCanvas=el('zoneDisplay'), room=roomCanvas.getContext('2d');
+const sampler=document.createElement('canvas');
+sampler.width=108; sampler.height=90;
+const grid=sampler.getContext('2d',{willReadFrequently:true});
+grid.imageSmoothingQuality='high';
+const cells=[];
+function strip(start,n,x,y,dx,dy,width,height,name) {
+    for(let i=0;i<n;i++) cells.push({i:start+i,x:x+dx*i,y:y+dy*i,w:width,h:height,name,group:i+1});
+}
+strip(0,15,214,199,0,-12,15,10,'TV left');
+strip(15,28,232,31,18,0,16,10,'TV top');
+strip(43,15,738,31,0,12,15,10,'TV right');
+strip(58,36,232,221,14,0,12,15,'Bottom');
+strip(94,25,854,342,0,-13,28,11,'Right lamp');
+strip(119,27,78,343,0,-12,28,10,'Left lamp');
+let hover = -1, zoneColors;
+function inspect() {
+    const cell=cells[hover], color=zoneColors?.[hover];
+    el('pointer').textContent = cell && color ?
+        cell.name+' · group '+cell.group+' · address '+hover+' · RGB '+color.join(' / ') :
+        'Point at a group to inspect its value';
+}
+roomCanvas.onpointermove=roomCanvas.onpointerdown=event=>{
+    const r=roomCanvas.getBoundingClientRect();
+    const x=(event.clientX-r.left)*960/r.width, y=(event.clientY-r.top)*372/r.height;
+    hover=cells.findIndex(c=>x>=c.x-1&&x<=c.x+c.w+1&&y>=c.y-1&&y<=c.y+c.h+1);
+    inspect();
+};
+function resetRoom() {
+    room.clearRect(0,0,960,372);
+    grid.clearRect(0,0,108,90);
+    hover=-1; zoneColors=null; inspect();
+    el('zones').hidden=true;
+}
+function drawRoom(meta,bitmap) {
+    if (!el('device').selectedOptions[0].dataset.room || layout.length!==146) return;
+    el('zones').hidden=false;
+    const proposed=el('placement').value==='floor';
+    const white=meta.overlay==='white';
+    let values=white ? meta.white : meta.leds;
+    const stride=white ? 1 : 3;
+    if (values?.length!==146*stride) values=null;
+    room.clearRect(0,0,960,372);
+    room.font=(roomCanvas.clientWidth<550?'29px':'20px')+' system-ui'; room.textAlign='center'; room.fillStyle='#b6cbdc';
+    for(const [x,y,text] of [[92,23,'Left · 27'],[868,23,'Right · 25'],[482,116,'TV · 58'],[482,278,'Bottom · 36']])
+        room.fillText(text,x,y);
+    const crop=meta.crop, [t,b,l,r]=crop?.applied?.length===4 ? crop.applied : [0,0,0,0];
+    const cw=crop?.width||bitmap?.width, ch=crop?.height||bitmap?.height;
+    // Downsample the inner picture once for the estimated layout. These
+    // samples cannot reconstruct ICE, the white split or LED brightness.
+    let pixels;
+    if (proposed) {
+        grid.drawImage(bitmap, bitmap.width*l/cw,bitmap.height*t/ch,
+            bitmap.width*(cw-l-r)/cw,bitmap.height*(ch-t-b)/ch,0,0,108,90);
+        pixels=grid.getImageData(0,0,108,90).data;
+
+    }
+    zoneColors=cells.map(({i,x,y,w,h})=>{
+        let c;
+        if (proposed) {
+            let {hmin:a,hmax:d,vmin:e,vmax:f}=layout[i];
+            if (i>=58 && i<94) { a=(i-58)/36; d=(i-57)/36; }
+            if (i>=94) {
+                const right=i<119, n=right?13:14, k=Math.max(0,i-(right?106:132));
+                e=1-(k+1)/n; f=1-k/n;
+            }
+            c=[0,0,0]; let samples=0;
+            for(let yy=Math.round(e*90);yy<Math.round(f*90);++yy)
+                for(let xx=Math.round(a*108);xx<Math.round(d*108);++xx) {
+                    const pos=(yy*108+xx)*4;
+                    for(let k=0;k<3;k++)c[k]+=pixels[pos+k];
+                    ++samples;
+                }
+            c=samples ? c.map(v=>Math.round(v/samples)) : null;
+        } else if(values) c=white?Array(3).fill(values[i]):values.slice(3*i,3*i+3);
+        room.fillStyle=c?'rgb('+c.join(',')+')':'#293945';
+        room.fillRect(x,y,w,h);
+        return c;
+    });
+    el('basis').textContent=proposed?'Picture estimate':values ? el('stage').selectedOptions[0].text :
+        meta.overlay==='none'?'Video only':'No current LED data';
+    inspect();
+}
+
+// Show the server's applied sampling region, including off-center bars.
+function display({bitmap,meta,blob}) {
+	try {
+		if (generation !== meta.generation || !socket || document.hidden) return;
+		const w = bitmap.width, h = bitmap.height;
+		if (canvas.width !== w || canvas.height !== h) {canvas.width = w; canvas.height = h;}
+		context.drawImage(bitmap, 0, 0);
+		const crop = meta.crop;
+		const [t,b,l,r] = crop?.applied?.length === 4 ? crop.applied : [0,0,0,0];
+		const sx = w / (crop?.width || w), sy = h / (crop?.height || h);
+		const innerW = w-(l+r)*sx, innerH = h-(t+b)*sy;
+		const white = meta.overlay === 'white';
+		const overlay = white ? meta.white?.length === layout.length : meta.leds?.length === layout.length*3;
+		if (overlay && meta.overlay !== 'none') {
+			context.strokeStyle = '#091021ba';
+			layout.forEach(({hmin,hmax,vmin,vmax},i) => {
+				const color = white ? Array(3).fill(meta.white[i]) : meta.leds.slice(i*3,i*3+3);
+				context.fillStyle = 'rgb('+color.join(',')+')';
+				const box = [l*sx+hmin*innerW,t*sy+vmin*innerH,(hmax-hmin)*innerW,(vmax-vmin)*innerH];
+				context.fillRect(...box);
+				context.strokeRect(...box);
+			});
+		}
+		drawRoom(meta,bitmap);
+		el('empty').hidden = true;
+		el('status').textContent = meta.overlay === 'none' ? 'Video only' :
+			overlay ? layout.length+' LED addresses' : 'Waiting for LED data';
+		inspectStill(meta);
+		lastPaint = performance.now();
+		if (blob !== shown) ++draws;
+		shown = blob;
+		if (!start || lastPaint - start.time >= 2000) {
+			if (start && meta.clockUs > start.clockUs) {
+				const fps = key => Math.round((meta[key] - start[key])*1e6/(meta.clockUs-start.clockUs));
+				el('meter').textContent = 'Input '+fps('capture')+' · JPEG '+fps('encoded')+' · Draw '+
+					Math.round(draws*1000/(lastPaint-start.time))+' · LED TX '+fps('sent')+' fps';
+			}
+			start = {time:lastPaint,clockUs:meta.clockUs,capture:meta.capture,encoded:meta.encoded,sent:meta.sent};
+			draws = 0;
+		}
+	} finally {bitmap.close();}
+}
+
+// Live mode retains one waiting JPEG, even during a burst.
+async function decodeLive() {
+	if (busy) return;
+	busy = true;
+	try {
+		while (latest) {
+			const frame = latest;
+			latest = null;
+			try {frame.bitmap = await createImageBitmap(frame.blob);} catch (_) {continue;}
+			if (frame.meta.generation === generation) await new Promise(resolve => requestAnimationFrame(resolve));
+			display(frame);
+		}
+	} finally {busy = false;}
+}
+
+// Invalidate asynchronous decodes and erase any private picture on disconnect.
+function clearPreview(message) {
+	stopStill();
+	resetRoom();
+	++generation;
+	buffer.reset();
+	header = previous = latest = shown = start = null;
+	draws = 0;
+	context.clearRect(0,0,canvas.width,canvas.height);
+	el('meter').textContent = '';
+	el('empty').hidden = false;
+	el('empty').textContent = message;
+}
+
+function disconnect(message = 'Disconnected') {
+	const old = socket;
+	socket = layout = null;
+	old?.close();
+	clearPreview('Connect to see the current picture.');
+	el('pass').value = '';
+	el('device').disabled = el('pass').disabled = el('start').disabled = false;
+	el('stop').disabled = true;
+	el('status').textContent = message;
+}
+
+function send(command,subcommand,params = {}) {
+	socket.send(JSON.stringify({command,subcommand,tan:1,...params}));
+}
+
+// Session-only stream commands leave capture, configuration and LED output alone.
+function subscribe() {
+	if (!layout) return;
+	clearPreview(document.hidden ? 'Preview paused' : 'Waiting for video…');
+	if (document.hidden) send('ledcolors','imagestream-stop');
+	else {
+		lastPaint = performance.now();
+		el('status').textContent = 'Waiting for video';
+		send('ledcolors','imagestream-start',{fps:Number(el('rate').value),generation,overlay:el('stage').value});
+	}
+}
+
+function accept(meta,blob) {
+	if (!meta || meta.generation !== generation || !blob || document.hidden) return;
+	if (el('timing').value === 'smooth') buffer.push({meta,blob});
+	else { latest = {meta,blob}; decodeLive(); }
+}
+
+// Only the selected socket may update this view. Do not persist server replies.
+function receive(data) {
+	if (typeof data !== 'string') {
+		if (header?.generation === generation) accept(header,previous = data);
+		header = null;
+		return;
+	}
+	const m = JSON.parse(data);
+	if (!m.success) return disconnect(m.command === 'authorize-login' ? 'Sign-in failed' : 'Preview request refused');
+	switch (m.command) {
+		case 'authorize-login':
+			send('instance','switchTo',{instance:Number(el('device').selectedOptions[0].dataset.instance)});
+			break;
+		case 'instance-switchTo': send('config','getconfig'); break;
+		case 'config-getconfig':
+			layout = m.info.leds;
+			if (!Array.isArray(layout)) return disconnect('No LED layout');
+			subscribe();
+			break;
+		case 'ledcolors-ledstream-update': receiveStill(m); break;
+		case 'ledcolors-preview-update':
+			header = null;
+			if (m.result.generation !== generation) return;
+			if (m.result.repeat) accept(m.result,previous);
+			else header = m.result;
+	}
+}
+
+el('connect').onsubmit = event => {
+	event.preventDefault();
+	if (socket) return;
+	el('device').disabled = el('pass').disabled = el('start').disabled = true;
+	el('stop').disabled = false;
+	el('status').textContent = 'Connecting…';
+	try {
+		const client = socket = new WebSocket(el('device').value);
+		client.onopen = () => {
+			if (client !== socket) return;
+			send('authorize','login',{password:el('pass').value});
+			el('pass').value = '';
+		};
+		client.onmessage = event => {
+			if (client !== socket) return;
+			try {receive(event.data);} catch (_) {disconnect('Invalid reply');}
+		};
+		client.onclose = () => {if (client === socket) disconnect('Connection closed. Check the device and LAN access.');};
+		setTimeout(() => {if (client === socket && !layout) disconnect('No reply. Check the device and LAN access.');},12000);
+	} catch (_) {disconnect('This browser blocked the connection.');}
+};
+el('stop').onclick = () => disconnect();
+el('device').onchange = () => {
+	el('hint').textContent = 'Destination  '+el('device').value+'  ·  Instance '+el('device').selectedOptions[0].dataset.instance;
+};
+el('device').onchange();
+for (const id of ['timing','stage','rate','placement']) el(id).onchange = subscribe;
+el('full').hidden = !document.fullscreenEnabled;
+el('full').onclick = () => canvas.requestFullscreen();
+document.addEventListener('visibilitychange',subscribe);
+window.addEventListener('pagehide',() => disconnect());
+setInterval(() => {
+	if (layout && !document.hidden && performance.now()-lastPaint > 2500) {
+		el('status').textContent = 'No recent video';
+		el('meter').textContent = '';
+	}
+},500);
+</script>
+</html>

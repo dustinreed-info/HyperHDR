@@ -226,6 +226,43 @@ const source = file => readFileSync(__dirname + '/../../www/' + file, 'utf8');
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
     assert.equal(await snapshot(),valid);
     assert.deepEqual(await page.locator('#leds_rate option').evaluateAll(opts=>opts.map(o=>o.value)),['0','30','60','120','144']);
+    // A source change during the playout delay must release old bitmaps.
+    await page.selectOption('#leds_pacing','smooth');
+    assert.deepEqual(await page.evaluate(()=>stored), ['ledsim_pacing','smooth']);
+    await combined(7,'#ff0000');
+    await page.evaluate(()=>{
+      window.previewGeneration=8;
+      $(hyperhdr).trigger('preview-reset');
+    });
+    await page.waitForTimeout(210);
+    assert.equal(await snapshot(),valid);
+    await combined(8,'#00ff00');
+    await page.waitForFunction(()=>document.getElementById('image_preview_canv').getContext('2d')
+      .getImageData(5,5,1,1).data[1]===255);
+    assert.equal(await page.locator('#leds_preview_canv').getAttribute('data-generation'),'8');
+    // Repeated metadata should update the LEDs without decoding the still again.
+    await page.evaluate(()=>{
+      const decode = window.createImageBitmap;
+      window.repeatedDecodes = 0;
+      window.createImageBitmap = (...args) => { ++window.repeatedDecodes; return decode(...args); };
+      const result={overlay:'input',generation:8,repeat:true,leds:[42,170,180],capture:10,encoded:1,
+        sent:120,clockUs:1100000,bufferFps:0,skips:0,repeats:9};
+      $(hyperhdr).trigger({type:'cmd-ledcolors-preview-update',response:{result}});
+    });
+    await page.waitForFunction(()=>leds_rates.textContent.includes('Buffers 0 · Input 8'));
+    assert.equal(await page.evaluate(()=>window.repeatedDecodes),0);
+    // Let the real no-signal timer expire. A still can then resume with just metadata.
+    await page.waitForFunction(()=>leds_rates.textContent==='',null,{timeout:5500});
+    await page.evaluate(()=>{
+      const result={overlay:'input',generation:8,repeat:true,leds:[42,170,180],capture:11,encoded:1,
+        sent:121,clockUs:6000000};
+      $(hyperhdr).trigger({type:'cmd-ledcolors-preview-update',response:{result}});
+    });
+    await page.waitForFunction(()=>document.getElementById('image_preview_canv').getContext('2d')
+      .getImageData(5,5,1,1).data[1]===255,null,{timeout:1500});
+    assert.equal(await page.evaluate(()=>window.repeatedDecodes),1);
+    await page.selectOption('#leds_pacing','live');
+    assert.deepEqual(await page.evaluate(()=>stored), ['ledsim_pacing','live']);
     await page.evaluate(()=>{
       window.previewGeneration=0;
       window.createImageBitmap=undefined;

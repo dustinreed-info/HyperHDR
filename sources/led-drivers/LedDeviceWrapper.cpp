@@ -47,14 +47,19 @@ void LedDeviceWrapper::createLedDevice(QJsonObject config, int smoothingInterval
 	QThread* thread = new QThread();
 	thread->setObjectName(QString("LedDeviceThread%1").arg(instanceIndex));
 
-	// start the thread
-	thread->start();
-
 	QObject::connect(thread, &QThread::started, this, [this, threadReadyPromisePtr, config, instanceIndex, disableOnStartup]() {
 		_ledDevice = std::unique_ptr<LedDevice, void(*)(LedDevice*)>(
 			hyperhdr::leds::CONSTRUCT_LED_DEVICE(config),
 			[](LedDevice* oldLed) {
-				QUEUE_CALL_0(oldLed, stop);
+				// Quitting the event loop can discard a queued WLED restore on output replacement.
+				if (oldLed->thread()->isRunning() && oldLed->getActiveDeviceType() == "wled")
+				{
+					BLOCK_CALL_0(oldLed, stop);
+				}
+				else
+				{
+					QUEUE_CALL_0(oldLed, stop);
+				}
 				hyperhdr::THREAD_REMOVER(QString("%1 [LedDevice]").arg(oldLed->thread()->objectName()), oldLed->thread(), oldLed);
 			}
 		);
@@ -77,6 +82,8 @@ void LedDeviceWrapper::createLedDevice(QJsonObject config, int smoothingInterval
 	#endif
 	);
 
+	// Connect first so a fast worker cannot emit started before the readiness handler exists.
+	thread->start();
 	threadReadyPromisePtr->get_future().get();
 }
 

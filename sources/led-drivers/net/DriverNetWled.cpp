@@ -11,6 +11,13 @@
 
 namespace {
 	constexpr int WLED_DDP_PORT = 4048;
+	// WLED reports tenths of a second. Its 650 value holds realtime indefinitely.
+	int wledHandoffMs(const QJsonObject& config)
+	{
+		const auto live = config.value("if").toObject().value("live").toObject();
+		const int timeout = live.value("timeout").toInt();
+		return live.value("en").toBool() && timeout > 0 && timeout < 650 ? timeout * 100 : 0;
+	}
 }
 
 DriverNetWled::DriverNetWled(const QJsonObject& deviceConfig)
@@ -60,6 +67,7 @@ bool DriverNetWled::init(QJsonObject deviceConfig)
 
 		_useDdp = deviceConfig["useDdp"].toBool(false);
 		_useWledTimeout = _useDdp && deviceConfig["useWledTimeout"].toBool(false);
+		_wledStreamOnly = _useWledTimeout && deviceConfig["wledStreamOnly"].toBool(false);
 		Debug(_log, "Use DDP        : {:s}", (_useDdp) ? "true" : "false");
 
 		_ddp16bit = deviceConfig["ddp16bit"].toBool(false);
@@ -129,6 +137,14 @@ QString DriverNetWled::getOnOffRequest(bool isOn) const
 {
 	if (!isOn && _restoreConfig && !_configBackup.isEmpty())
 	{
+		// A repeated off during a fade can leave WLED at nonzero brightness.
+		// Restore a saved off state immediately, keeping its normal transition for later.
+		auto saved = _configBackup.object();
+		if (_useWledTimeout && saved.value("on").isBool() && !saved.value("on").toBool())
+		{
+			saved["tt"] = 0;
+			return QString(QJsonDocument(saved).toJson(QJsonDocument::Compact));
+		}
 		return QString(_configBackup.toJson(QJsonDocument::Compact));
 	}
 	else
@@ -155,6 +171,7 @@ QJsonObject DriverNetWled::outputStats() const
 	}
 	if (const auto tos = _ipv4Tos.load(); tos >= 0) stats["ipv4Tos"] = tos;
 	if (sent) stats["age"] = double(_submissions.age());
+	if (const int delay = _handoffMs.load(); delay > 0) stats["handoffMs"] = delay;
 	return stats;
 }
 
@@ -182,7 +199,7 @@ bool DriverNetWled::powerOn()
 			QJsonObject stateConfig = mainConfig["state"].toObject();
 			QJsonObject wifiConfig = infoConfig["wifi"].toObject();
 
-			if (_restoreConfig)
+			if (_restoreConfig && !_wledStreamOnly)
 			{
 				stateConfig["live"] = false;
 				_configBackup.setObject(stateConfig);
@@ -199,13 +216,15 @@ bool DriverNetWled::powerOn()
 				.arg(infoConfig["arch"].toString()).arg(infoConfig["ver"].toString())
 				.arg(infoConfig["uptime"].toInt()).arg(_warlsStreamPort).arg(powerLimiter);
 
-			if (quality < 80 || powerLimiter > 0 || _ledCount != ledsNumber)
+			if (quality < 80 || _ledCount != ledsNumber)
 				Warning(_log, "{:s}", (infoMessage));
 			else
 				Info(_log, "{:s}", (infoMessage));
 			
-			if (powerLimiter > 0)
-				Error(_log, "Serious warning: the power limiter in WLED is set which may lead to unexpected side effects. Use the right cabling & power supply with the appropriate power, not this half-measure.");
+			// WLED reports a configured budget and a current estimate at connection time.
+			const int estimatedCurrent = ledsConfig["pwr"].toInt(-1);
+			if (powerLimiter > 0 && estimatedCurrent >= powerLimiter)
+				Warning(_log, "WLED estimates {:d} mA against a {:d} mA budget. Brightness may be limited.", estimatedCurrent, powerLimiter);
 
 			if (_ledCount != ledsNumber)
 				Warning(_log, "The number of LEDs defined in HyperHDR ({:d}) is different from that defined in WLED ({:d})", _ledCount, ledsNumber);
@@ -217,8 +236,29 @@ bool DriverNetWled::powerOn()
 		else
 			Warning(_log, "Could not read WLED config");
 
-		_restApi->setPath("/state");
-		response = _restApi->put(getOnOffRequest(true));
+		// DDP temporarily overrides the underlying effect. Leave power, presets and
+		// brightness to WLED or the room controller, including changes during a film.
+		if (_wledStreamOnly)
+		{
+			_restApi->setPath("/cfg");
+			response = _restApi->get();
+			if (!response.error())
+			{
+				const int delay = wledHandoffMs(response.getBody().object());
+				if (!delay)
+				{
+					response.setError(true);
+					response.setErrorReason("Enable WLED realtime reception and a finite timeout for stream-only DDP");
+				}
+				else
+					_handoffMs.store(delay);
+			}
+		}
+		else
+		{
+			_restApi->setPath("/state");
+			response = _restApi->put(getOnOffRequest(true));
+		}
 	}
 
 	if (response.error())
@@ -237,6 +277,13 @@ bool DriverNetWled::powerOff()
 	bool off = true;
 
 	_customInfo = "";
+
+	// Don't renew the realtime timeout with black packets or replay a stale snapshot.
+	if (_wledStreamOnly)
+	{
+		_handoffMs.store(0);
+		return true;
+	}
 
 	if (_isDeviceReady)
 	{

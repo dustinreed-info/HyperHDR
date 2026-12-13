@@ -190,10 +190,11 @@ QJsonObject ImageToLedManager::cropStats() const
 
 void ImageToLedManager::setLedString(const LedString& ledString)
 {
+	// A layout can arrive before the first image or between sources. The next
+	// processing unit must use it even when there is no current map to rebuild.
+	_ledString = ledString;
 	if (_colorAveraging != nullptr)
 	{
-		_ledString = ledString;
-
 		// get current width/height
 		unsigned width = _colorAveraging->width();
 		unsigned height = _colorAveraging->height();

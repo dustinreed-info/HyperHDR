@@ -313,7 +313,6 @@ void LedDevice::stop()
 	Debug(_log, "Stop device");
 	
 	stopRefreshTimer();
-	stopRetryTimer();
 	disable();
 
 	Info(_log, " Stopped LedDevice '{:s}'", (_activeDeviceType));
@@ -321,6 +320,8 @@ void LedDevice::stop()
 
 void LedDevice::disable()
 {
+	// A pending reconnect must not take over the strip after output is disabled.
+	stopRetryTimer();
 	Debug(_log, "Disable the device");	
 	disableDevice(true);
 }
