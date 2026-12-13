@@ -18,7 +18,7 @@ namespace {
 		const auto white = obj["white"].toArray();
 		return {float(obj["threshold"].toDouble()), float(obj["intensity"].toDouble()),
 			{float(white[0].toDouble()), float(white[1].toDouble()), float(white[2].toDouble())},
-			float(obj["reserve"].toDouble()), obj["shadows"].toInt()};
+			float(obj["reserve"].toDouble()), obj["shadows"].toInt(), obj["adaptive"].toBool()};
 	}
 }
 
@@ -63,7 +63,9 @@ bool IceStudio::valid(const QJsonObject& bank)
 		{
 			const auto e = pair[engine].toObject();
 			const bool enhanced = engine == "enhanced";
-			if (e.size() != (enhanced ? 5 : 3) || !number(e["threshold"], 0, 1) || !number(e["intensity"], .5, 5)) return false;
+			const bool adaptive = enhanced && e.contains("adaptive");
+			if (adaptive && !e["adaptive"].isBool()) return false;
+			if (e.size() != (enhanced ? 5 + int(adaptive) : 3) || !number(e["threshold"], 0, 1) || !number(e["intensity"], .5, 5)) return false;
 			if (enhanced && (!number(e["reserve"], 0, 1) || !number(e["shadows"], 0, 2) || e["shadows"].toInt(-1) < 0)) return false;
 			const auto white = e["white"].toArray();
 			if (white.size() != 3) return false;
@@ -170,6 +172,8 @@ const IcePair::Frame& IceStudio::render(const std::vector<linalg::aliases::float
 		if (lock) _device = _pending;
 	}
 	const auto now = FrameIntervals::now();
+	if (now - _lastRender > 100) _pair.resetAdaptive();
+	_lastRender = now;
 	_using = _device.live(now) ? _device.trial : _device.saved;
 	_order = order;
 	++_sequence;

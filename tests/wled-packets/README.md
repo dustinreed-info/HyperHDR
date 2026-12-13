@@ -201,3 +201,13 @@ The `?preview=1` link opens the viewer after login. Confirm the selected instanc
 ### Optional WLED handoff
 
 Keep the existing settings for the legacy power behavior. With DDP and WLED realtime timeout enabled, the additional stream-only option leaves power, brightness, presets and restoration to WLED. HyperHDR checks that realtime reception is enabled with a finite timeout before streaming. During shutdown it sends neither a final black frame nor a saved state. Check the reported `handoffMs` on the output in the ambilight response. This duration excludes any transition performed by the controller. The option defaults to off. A saved off state in the regular timeout mode uses a one-time immediate transition on restore.
+
+## R15 delivery and picture experiments
+
+In Live Preview, open **Timing** and enable **Link WLED**. The viewer polls the selected controller through HyperHDR about once per second while painting. It subtracts the controller sample age from the server clock and links that reading to the closest preview input within 150 ms. Timing exports include the measured offset. A sample covers many pushes. It cannot associate an individual LED presentation with a specific picture or measure optical latency. A reboot, counter reset or stale sample breaks the comparison. The receiver's age excludes the HTTP request transit time.
+
+The dashboard separates updates superseded within 2 ms from all replacements. A PUSH during a delayed repeat counts a scheduling opportunity. The count alone cannot say whether that frame would otherwise have missed the bus.
+
+**Adaptive RGBW** in ICE comparison is an optional Enhanced profile setting. Try it with Full precision. Small dark changes and the white output have a 24 ms smoothing time scale. White damping fades out between one and eight 8-bit input codes of change. A fully extinguished channel stays off. Bright tints use more RGB while preserving the estimated combined signal. Existing profiles work without this key. Before returning to firmware that requires exactly five Enhanced fields, restore a saved pre-R15 profile bank.
+
+**Limit queued RGBW64 updates** in WLED device settings is optional. On Linux and Android it checks the UDP socket queue during periodic output at 100 Hz or faster, up to 180 RGBW64 addresses. A nonempty queue can defer a refresh until 24 ms after the last submission. At the first clear tick, the latest colors are used. Multi-packet frames, manual writes, shutdown, and unsupported sockets use normal delivery. Sender counts measure successful submissions, excluding deferred ticks. Queue bytes include socket overhead. They cannot establish network delay.

@@ -29,6 +29,14 @@ namespace StripDiagnostics
 		if (raw["ready"].toDouble() != raw["shown"].toDouble() + raw["coalesced"].toDouble()
 			+ raw["cleared"].toDouble() + int(pending)) return {};
 		result["pending"] = pending;
+		if (counter(raw["rapidReplacements"]) && raw["rapidReplacements"].toDouble() <= raw["coalesced"].toDouble())
+			result["rapidReplacements"] = raw["rapidReplacements"];
+		if (counter(raw["heldRepeats"]) && counter(raw["pushAfterHold"])
+			&& raw["pushAfterHold"].toDouble() <= raw["heldRepeats"].toDouble())
+		{
+			result["heldRepeats"] = raw["heldRepeats"];
+			result["pushAfterHold"] = raw["pushAfterHold"];
+		}
 
 		const auto bounds = ddp["bounds"].toArray();
 		const auto counts = raw["ageBins"].toArray();

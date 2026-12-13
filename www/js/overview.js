@@ -662,6 +662,10 @@ $(document).ready(function ()
 		if (![ready, shown, replaced, cleared].every(n => Number.isSafeInteger(n) && n >= 0)
 			|| ready + Number(a.pending) !== shown + replaced + cleared + Number(b.pending)) return null;
 		const result = {ms:Math.round(ms), ready, shown, replaced, cleared, pending:Number(b.pending), p95UpperMs:null};
+		for (const k of ['rapidReplacements', 'heldRepeats', 'pushAfterHold']) {
+			const n = b[k] - a[k];
+			if (Number.isSafeInteger(n) && n >= 0) result[k] = n;
+		}
 		if (!shown || !b.bounds || b.bounds.length !== a.bounds?.length ||
 			!b.bounds.every((n, i) => n === a.bounds[i]) || b.ageBins?.length !== b.bounds.length + 1 ||
 			a.ageBins?.length !== b.ageBins.length) return result;
@@ -688,7 +692,9 @@ $(document).ready(function ()
 			const p95 = d.p95UpperMs !== null ? '≤ ' + d.p95UpperMs + ' ms'
 				: Number.isFinite(d.p95OverMs) ? '> ' + d.p95OverMs + ' ms' : '–';
 			show('delivery', d.shown + ' fresh · ' + d.replaced + ' replaced' + pct + ' · ' + d.cleared + ' cleared in ' + number(d.ms / 1000, 1) + ' s',
-				'Arrival to LED bus p95 ' + p95);
+				'Arrival to LED bus p95 ' + p95 +
+				(d.rapidReplacements == null ? '' : ' · ' + d.rapidReplacements + ' replaced within 2 ms') +
+				(d.pushAfterHold == null ? '' : ' · ' + d.pushAfterHold + ' updates during deferred repeats'));
 		} else show('delivery', !w.active ? 'No active DDP stream' : w.stripLegacy && !w.delivery
 			? 'Delivery counters unavailable' : 'Waiting for consecutive frame counters…');
 

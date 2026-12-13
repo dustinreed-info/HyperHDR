@@ -14,9 +14,14 @@ class InfiniteColorEngineRgbw
 	};
 
 public:
+	struct AdaptivePixel {
+		linalg::aliases::float3 rgb{-1.f};
+		float white = 0;
+	};
 	static void stabilizeNearBlack(std::vector<uint16_t>& output);
 	void renderRgbwFrame(const std::vector<linalg::aliases::float3>& infiniteColors, const int currentInterval, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint8_t>& output, size_t writeIndex, LedString::ColorOrder colorOrder);
-	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder, float colorReserve = 0.0f) const;
+	void renderRgbwFrame16(const std::vector<linalg::aliases::float3>& infiniteColors, const float whiteMixerThreshold, const float whiteLedIntensity, const linalg::aliases::float3& whitePointRgb, std::vector<uint16_t>& output, LedString::ColorOrder colorOrder, float colorReserve = 0.0f,
+		std::vector<AdaptivePixel>* history = nullptr, int intervalMs = 8) const;
 
 private:
 	template<bool CustomWhiteTemp>

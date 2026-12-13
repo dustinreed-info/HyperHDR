@@ -155,3 +155,27 @@ async function tick() {
   assert.equal(callbacks.size,0);
   console.log('Smooth preview passed 600 timed samples, 60 still overlays, bounded overload, reset, decoder failure and clock restart');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Link a controller window to the nearest preview input, including JPEG age.
+{
+  const Delivery = vm.runInNewContext(code + '\nPreviewDelivery');
+  const link = new Delivery();
+  const packet = n => ({instance:1, priority:100, sampleClockUs:n*1000000, input:{received:n*60, gaps:0},
+    output:{sent:n*125, errors:0, gaps:0, queueBusy:n*8, paced:0},
+    controller:{active:true, uptime:n, sampleAge:900, age:5, format:'RGBW64', drop:0, discard:0, gaps:n,
+      delivery:{ready:n*125, shown:n*72, coalesced:n*53, rapidReplacements:n*36, cleared:0, pending:false}}});
+  const rows = [{clock:1080000,serverAge:0},{clock:1110000,serverAge:10},{clock:1112000,serverAge:0}];
+  assert.match(link.sample(packet(1),rows),/Measuring/);
+  assert.match(link.sample(packet(2),rows),/Input 60 .*TX 125 .*Fresh 72.*bursts/);
+  assert.equal(rows[1].delivery.offsetMs,0);
+  assert.equal(rows[1].delivery.rapid,36);
+  assert.equal(rows[2].delivery,undefined);
+  assert.match(link.sample(packet(2),rows),/new controller/);
+  assert.match(link.sample(packet(3),rows),/matching/);
+  const stale=packet(4);
+  stale.controller.sampleAge=2500;
+  assert.match(link.sample(stale,rows),/Stale/);
+  assert.match(link.sample(packet(5),rows),/Measuring/);
+  assert.match(link.sample(packet(1),rows),/Measuring/);
+  assert.match(link.sample({},rows),/Waiting/);
+}

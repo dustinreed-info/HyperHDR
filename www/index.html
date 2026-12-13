@@ -370,8 +370,10 @@
 						<div id="leds_timing_panel" hidden style="margin:3px auto 6px;max-width:840px;text-align:left;font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums">
 							<div style="display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px">
 								<span id="leds_timing_stats" style="flex:1 1 230px">Waiting for preview samples</span>
+								<label title="Poll the configured WLED controller once per second"><input id="leds_link" type="checkbox"> Link WLED</label>
 								<button type="button" id="leds_timing_export" class="btn btn-secondary btn-sm" disabled title="Download recent timing values only. No images, colors or device identifiers.">Save JSON</button>
 							</div>
+							<div id="leds_delivery" hidden style="min-height:2.8em" title="Nearest preview input by server time. Fresh counts submissions to the LED bus. Network and optical delay are unknown."></div>
 							<canvas id="leds_timing_plot" role="img" aria-label="Recent frame gaps in milliseconds" style="width:100%;height:60px;display:block;background:#101b29;border-radius:4px;margin-top:3px"></canvas>
 						</div>
 						<select id="leds_rate" class="form-select form-select-sm w-auto d-inline-block align-middle" aria-label="Preview rate limit" title="Maximum preview rate. Actual video rate depends on capture, network and display.">

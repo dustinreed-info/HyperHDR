@@ -69,6 +69,14 @@
 			},
 			"propertyOrder": 6.5
 		},
+		"adaptiveDdp": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledAdaptiveDdp",
+			"default": false,
+			"options": { "dependencies": { "useDdp": true, "ddp16bit": true, "enable_ice_rgbw": true } },
+			"propertyOrder": 6.55
+		},
 		"useWledTimeout": {
 			"type": "boolean",
 			"format": "checkbox",

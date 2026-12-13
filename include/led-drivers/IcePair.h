@@ -11,6 +11,7 @@ struct IceTuning
 	linalg::aliases::float3 white{1.f};
 	float reserve = 0;
 	int shadows = 0;
+	bool adaptive = false;
 	bool operator==(const IceTuning&) const = default;
 };
 
@@ -47,7 +48,10 @@ public:
 		if (!settings.useStandard || compare)
 		{
 			const auto& s = settings.enhanced;
-			_enhanced.renderRgbwFrame16(colors, s.threshold, s.intensity, s.white, _b, order, s.reserve);
+			if (!_ranEnhanced || reorder || s != _previous.enhanced || settings.useStandard != _previous.useStandard)
+				resetAdaptive();
+			_enhanced.renderRgbwFrame16(colors, s.threshold, s.intensity, s.white, _b, order, s.reserve,
+				s.adaptive ? &_history : nullptr, interval);
 			if (s.shadows == 1)
 				InfiniteColorEngineRgbw::stabilizeNearBlack(_b);
 			if (s.shadows == 2)
@@ -63,6 +67,7 @@ public:
 		return settings.useStandard ? _a : _b;
 	}
 
+	void resetAdaptive() { _history.clear(); }
 	const Frame& standard() const { return _a; }
 	const Frame& enhanced() const { return _b; }
 
@@ -88,5 +93,6 @@ private:
 	bool _ranStandard = false, _ranEnhanced = false;
 	Order _order = Order::ORDER_RGB;
 	std::vector<uint8_t> _bytes, _held;
+	std::vector<InfiniteColorEngineRgbw::AdaptivePixel> _history;
 	Frame _a, _b;
 };

@@ -52,6 +52,66 @@ class PreviewTiming {
 	}
 }
 
+// Align the WLED snapshot with the closest preview input on the server's
+// monotonic clock. Network transit to the controller remains unmeasured.
+class PreviewDelivery {
+	sample(data, rows) {
+		const old = this.previous;
+		this.previous = null;
+		const w = data?.controller, snap = data?.sampleClockUs;
+		if (!Number.isFinite(snap) || !w?.active || !w.delivery)
+			return 'Waiting for WLED delivery counters';
+		if (!(w.sampleAge >= 0 && w.sampleAge < 2500 && w.age >= 0 && w.age < 500))
+			return 'Stale controller sample';
+		const time = snap / 1000 - w.sampleAge;
+		const prev = old?.controller;
+		this.previous = data;
+		if (!prev || prev.format !== w.format || w.uptime < prev.uptime || data.instance !== old.instance ||
+			data.priority !== old.priority || old.capture?.session !== data.capture?.session)
+			return 'Measuring frame delivery…';
+		const ms = time - (old.sampleClockUs / 1000 - prev.sampleAge);
+		const local = (snap - old.sampleClockUs) / 1000;
+		if (ms <= 250 || ms >= 3500 || local <= 250 || local >= 3500) {
+			if (Math.abs(ms) < 5) this.previous = old;
+			return 'Waiting for a new controller sample';
+		}
+		const diff = (a, b, k) => {
+			const n = a?.[k] - b?.[k];
+			return Number.isSafeInteger(n) && n >= 0 ? n : null;
+		};
+		const d = key => diff(w.delivery, prev.delivery, key);
+		const [ready, shown, replaced, cleared] = ['ready', 'shown', 'coalesced', 'cleared'].map(d);
+		if ([ready,shown,replaced,cleared].includes(null) ||
+			ready + Number(prev.delivery.pending) !== shown + replaced + cleared + Number(w.delivery.pending))
+			return 'Delivery counters reset';
+		let nearest, offset = Infinity;
+		for (const row of rows) {
+			if (!Number.isFinite(row.clock) || !Number.isFinite(row.serverAge)) continue;
+			const dt = row.clock / 1000 - row.serverAge - time;
+			if (Math.abs(dt) < Math.abs(offset)) { offset = dt; nearest = row; }
+		}
+		if (!nearest || Math.abs(offset) > 150) return 'Waiting for a matching preview frame';
+		const rate = (n, duration) => n === null ? null : Math.round(1000 * n / duration);
+		const input = rate(diff(data.input,old.input,'received'), local);
+		const sent = rate(diff(data.output,old.output,'sent'), local);
+		const fresh = rate(shown, ms);
+		const rapid = d('rapidReplacements'), guarded = d('pushAfterHold');
+		const busy = diff(data.output,old.output,'queueBusy'), paced = diff(data.output,old.output,'paced');
+		const status = diff(data.output,old.output,'errors') > 0 ? 'Local send errors'
+			: diff(w,prev,'drop') > 0 || diff(w,prev,'discard') > 0 ? 'Controller rejected updates'
+			: diff(data.input,old.input,'gaps') > 0 ? 'Input gaps'
+			: diff(data.output,old.output,'gaps') > 0 ? 'Sender gaps'
+			: rapid > replaced / 2 && rapid >= 3 ? 'Updates arriving in bursts'
+			: diff(w,prev,'gaps') > 0 ? 'Controller arrival gaps'
+			: busy > 2 ? 'Sender queue busy'
+			: replaced > shown / 4 ? 'Updates replaced before display' : 'No major gaps detected';
+		nearest.delivery = {input, sent, fresh, replaced, rapid, guarded, busy, paced,
+			sampleAgeMs:Math.round(w.sampleAge), offsetMs:Math.round(offset), durationMs:Math.round(ms)};
+		return 'Input ' + (input ?? '–') + ' · TX ' + (sent ?? '–') + ' · Fresh ' + fresh + '/s · ' +
+			replaced + ' replaced in ' + (ms/1000).toFixed(1) + ' s · Sample ' + Math.round(w.sampleAge) + ' ms old · ' + status;
+	}
+}
+
 function skipPreview(frame, reason = 'skipped') {
 	if (frame?.trace) frame.trace.result = reason;
 }
@@ -756,7 +816,7 @@ $(document).ready(function() {
 		const availableHeight = Math.max(1, window.innerHeight - 20);
 		const compact = window.innerWidth < 740;
 		const width = Math.min(availableWidth, compact ? 540 : frame.outerWidth());
-		const height = compact ? Math.round(width*9/16) + 268 + (timingPanel?.hidden === false ? 130 : 0)
+		const height = compact ? Math.round(width*9/16) + 268 + (timingPanel?.hidden === false ? (linkWled?.checked ? 202 : 150) : 0)
 			: frame.outerHeight();
 		const fitted = Math.min(availableHeight, Math.max(320, height));
 		const clamp = (key, room) => Math.min(Math.max(parseFloat(frame.css(key)) || 10, 10), room + 10);
@@ -853,10 +913,45 @@ $(document).ready(function() {
 	const timingStats = document.getElementById('leds_timing_stats');
 	const timingSave = document.getElementById('leds_timing_export');
 	const timingPlot = document.getElementById('leds_timing_plot');
-	let timing, nextGraph = 0;
+	const linkWled = document.getElementById('leds_link');
+	const deliveryText = document.getElementById('leds_delivery');
+	let timing, nextGraph = 0, delivery, nextPoll = 0, polling = false, deliveryTan = 83000;
+
+	async function sampleDelivery(now) {
+		if (!delivery || polling || now < nextPoll || document.hidden || !modalOpened) return;
+		const instance = Number(window.currentHyperHdrInstance), current = delivery;
+		if (!Number.isInteger(instance)) return;
+		polling = true;
+		nextPoll = now + 1000;
+		try {
+			const reply = await sendAsyncToHyperhdr('current-state', 'ambilight', {instance, poll:'strips'}, ++deliveryTan);
+			if (current !== delivery || document.hidden || !modalOpened || instance !== Number(window.currentHyperHdrInstance)) return;
+			const data = reply?.success && reply.info?.instance === instance ? reply.info : null;
+			deliveryText.textContent = current.sample(data, timing.rows);
+		} catch {
+			if (current === delivery) {
+				current.previous = null;
+				deliveryText.textContent = 'Controller diagnostics unavailable';
+			}
+		} finally { polling = false; }
+	}
+
+	function resetDelivery() {
+		if (!deliveryText) return;
+		delivery = timing && linkWled?.checked ? new PreviewDelivery() : null;
+		nextPoll = 0;
+		deliveryText.hidden = !delivery;
+		deliveryText.textContent = delivery ? 'Waiting for WLED…' : '';
+	}
+	linkWled?.addEventListener('change', () => {
+		resetDelivery();
+		fitPreviewDialog();
+		updateLedLayout();
+	});
 	function resetTiming() {
 		if (!timingPanel) return;
 		timing = timingPanel.hidden ? null : new PreviewTiming();
+		resetDelivery();
 		nextGraph = 0;
 		timingSave.disabled = true;
 		timingStats.textContent = 'Waiting for preview samples';
@@ -865,8 +960,8 @@ $(document).ready(function() {
 	timingButton?.addEventListener('click', () => {
 		timingPanel.hidden = !timingPanel.hidden;
 		timingButton.setAttribute('aria-expanded', String(!timingPanel.hidden));
-		fitPreviewDialog();
 		resetTiming();
+		fitPreviewDialog();
 		updateLedLayout();
 	});
 	timingSave?.addEventListener('click', () => {
@@ -1131,6 +1226,7 @@ $(document).ready(function() {
 			if (timing && frame.trace && timing.rows.includes(frame.trace)) {
 				const now = performance.now();
 				timing.paint(frame.trace, now);
+				if (delivery) sampleDelivery(now);
 				drawTiming(now);
 			}
 			measure(meta, draw);
