@@ -116,27 +116,54 @@ namespace utils_image
 
 	size_t _IMAGE_SHARED_API encodeJpeg(std::vector<uint8_t>& buffer, Image<ColorRgb>& inputImage, bool scaleDown)
 	{
-		const int aspect = (scaleDown) ? 2 : 1;
-		const int width = inputImage.width();
-		const int height = inputImage.height() / aspect;
-		int pitch = width * sizeof(ColorRgb) * aspect;
-		int subSample = (scaleDown) ? TJSAMP_422 : TJSAMP_444;
-		int quality = 75;
+		const int srcW = inputImage.width();
+		const int srcH = inputImage.height();
+		const bool doScale = scaleDown && srcW >= 4 && srcH >= 4;
+		const int width = doScale ? (srcW / 2) : srcW;
+		const int height = doScale ? (srcH / 2) : srcH;
+		const int pitch = width * int(sizeof(ColorRgb));
+		const int subSample = TJSAMP_420;
+		const int quality = 72;
 
-		// Each pool thread owns its TurboJPEG handle and scratch memory.
+		// Each pool thread owns its TurboJPEG handle and reusable downsample scratch.
 		// Never let the compressor reallocate a std::vector buffer.
 		struct Compressor {
 			tjhandle handle = tjInitCompress();
+			std::vector<uint8_t> scaled;
 			~Compressor() { if (handle) tjDestroy(handle); }
 		};
 		static thread_local Compressor compressor;
 		const auto capacity = tjBufSize(width, height, subSample);
 		if (!compressor.handle || capacity == static_cast<unsigned long>(-1)) return 0;
+
+		unsigned char* srcPixels = inputImage.rawMem();
+		if (doScale)
+		{
+			const size_t needed = size_t(width) * size_t(height) * sizeof(ColorRgb);
+			if (compressor.scaled.size() < needed) compressor.scaled.resize(needed);
+			const size_t srcStride = size_t(srcW) * sizeof(ColorRgb);
+			uint8_t* dst = compressor.scaled.data();
+			for (int y = 0; y < height; ++y)
+			{
+				const uint8_t* r0 = srcPixels + size_t(y * 2) * srcStride;
+				const uint8_t* r1 = r0 + srcStride;
+				for (int x = 0; x < width; ++x)
+				{
+					const size_t o = size_t(x) * 6;
+					dst[0] = uint8_t((unsigned(r0[o + 0]) + r0[o + 3] + r1[o + 0] + r1[o + 3] + 2U) >> 2);
+					dst[1] = uint8_t((unsigned(r0[o + 1]) + r0[o + 4] + r1[o + 1] + r1[o + 4] + 2U) >> 2);
+					dst[2] = uint8_t((unsigned(r0[o + 2]) + r0[o + 5] + r1[o + 2] + r1[o + 5] + 2U) >> 2);
+					dst += 3;
+				}
+			}
+			srcPixels = compressor.scaled.data();
+		}
+
 		// Keep the high-water size so resize does not zero megabytes each frame.
 		if (buffer.size() < capacity) buffer.resize(capacity);
 		unsigned char* compressedImage = buffer.data();
 		unsigned long compressedImageSize = capacity;
-		if (tjCompress2(compressor.handle, inputImage.rawMem(), width, pitch, height, TJPF_RGB,
+		if (tjCompress2(compressor.handle, srcPixels, width, pitch, height, TJPF_RGB,
 			&compressedImage, &compressedImageSize, subSample, quality, TJFLAG_FASTDCT | TJFLAG_NOREALLOC) != 0)
 			compressedImageSize = 0;
 		return compressedImageSize;
