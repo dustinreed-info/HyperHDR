@@ -42,7 +42,7 @@ struct PreviewWork
 			&& !std::memcmp(previous->rawMem(), image.rawMem(), size_t(image.width()) * image.height() * sizeof(ColorRgb));
 		const auto begin = PreviewFrame::now();
 		if (!repeat)
-			jpegSize = utils_image::encodeJpeg(jpeg, image, image.width() > 480);
+			jpegSize = utils_image::encodeJpeg(jpeg, image, image.width() > 560);
 		frame.metadata["jpegUs"] = int(PreviewFrame::now() - begin);
 		if (!frame.mapped.empty())
 		{

@@ -564,19 +564,47 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 		return lo * 10 >= hi * 6 || (r > 150 && g > 150 && b < r / 2); // light grey/white (possibly tinted) or yellow
 	};
 
+	const bool weighted = (!weights.empty() && weights.size() == colors.size() && weightSum > 0);
+	const uint32_t* cPtr = colors.data();
+	const uint8_t* wPtr = weighted ? weights.data() : nullptr;
+	const size_t n = colors.size();
+
+	// Fuse full-area linear accumulation with the histogram pass so the common
+	// non-subtitle path (hold == 0) avoids a redundant second pixel walk.
 	std::array<uint16_t, 256> histogram{};
 	size_t dark = 0, darkText = 0;
-	for (const uint32_t offset : colors)
+	linalg::vec<uint_fast64_t, 3> allSumLinear(0, 0, 0);
+	uint64_t allWeight = 0;
+	for (size_t k = 0; k < n; ++k)
 	{
+		const uint32_t offset = cPtr[k];
 		const unsigned r = imgData[offset], g = imgData[offset + 1], b = imgData[offset + 2];
+		const unsigned hi = std::max({ r, g, b });
+		const unsigned lo = std::min({ r, g, b });
 		const unsigned y = luma(r, g, b);
 		histogram[y]++;
 		if (y < 26)
 			dark++;
-		else if (weaklyColoured(r, g, b))
+		else if (lo * 10 >= hi * 6 || (r > 150 && g > 150 && b < r / 2))
 			darkText++;
+
+		const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
+		uint32_t w = wPtr ? static_cast<uint32_t>(wPtr[k]) : 1U;
+		if (_chromaScale > 0)
+			w *= (256U + _chromaScale * (hi - lo));
+		if (w != 1U)
+		{
+			allSumLinear.x += static_cast<uint32_t>(lin.x) * w;
+			allSumLinear.y += static_cast<uint32_t>(lin.y) * w;
+			allSumLinear.z += static_cast<uint32_t>(lin.z) * w;
+			allWeight += w;
+		}
+		else
+		{
+			allSumLinear += lin;
+			allWeight++;
+		}
 	}
-	const size_t n = colors.size();
 	unsigned median = 0;
 	for (size_t seen = 0; median < 256; ++median)
 		if ((seen += histogram[median]) * 2 >= n) break;
@@ -623,19 +651,18 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 	else
 		hold = 0;
 	if (hold == 0)
-		return calcMulticolorForLeds(image, colors, weights, weightSum);
+		return (static_cast<float3>(allSumLinear) / static_cast<float>(allWeight)) / 65535.0f;
 
 	linalg::vec<uint_fast64_t, 3> sumLinear(0, 0, 0);
 	uint64_t keptWeight = 0;
-	const bool weighted = (!weights.empty() && weights.size() == colors.size());
-	for (size_t k = 0; k < colors.size(); ++k)
+	for (size_t k = 0; k < n; ++k)
 	{
-		const uint32_t offset = colors[k];
+		const uint32_t offset = cPtr[k];
 		const unsigned r = imgData[offset], g = imgData[offset + 1], b = imgData[offset + 2];
 		if (mode == DARK_TEXT ? isDarkText(r, g, b) : (isBrightText(r, g, b) || isTextEdge(offset, r, g, b)))
 			continue;
 		const auto lin = InfiniteProcessing::srgbNonlinearToLinear(byte3(r, g, b));
-		uint32_t w = weighted ? static_cast<uint32_t>(weights[k]) : 1U;
+		uint32_t w = wPtr ? static_cast<uint32_t>(wPtr[k]) : 1U;
 		if (_chromaScale > 0)
 		{
 			const unsigned hi = std::max({ r, g, b });
@@ -657,7 +684,7 @@ float3 ImageColorAveraging::calcSubtitleFilteredColor(const Image<ColorRgb>& ima
 		}
 	}
 	if (keptWeight == 0)
-		return calcMulticolorForLeds(image, colors, weights, weightSum);
+		return (static_cast<float3>(allSumLinear) / static_cast<float>(allWeight)) / 65535.0f;
 	return (static_cast<float3>(sumLinear) / static_cast<float>(keptWeight)) / 65535.0f;
 }
 
