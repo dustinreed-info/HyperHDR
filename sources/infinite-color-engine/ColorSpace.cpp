@@ -475,7 +475,7 @@ namespace ColorSpaceMath
 	{
 		float3 lin = oklab_to_linear_rgb(lab);
 		const float excess = std::max(-minelem(lin), maxelem(lin) - 1.0f);
-		if (excess > 1e-6f)
+		if (excess > 1e-5f)
 		{
 			// A straight OKLab path between two displayable colors can leave
 			// sRGB. Reduce chroma at fixed lightness and hue. Fade the correction

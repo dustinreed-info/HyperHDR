@@ -278,7 +278,7 @@ int main() {
             return float3{
                  4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s,
                 -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s,
-                -0.0228834462f * l - 0.7034186147f * m + 1.7263020608f * s
+                -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s
             };
         };
         auto linToSrgb = [](float v) {
@@ -292,10 +292,15 @@ int main() {
             float3 lin = oklabToLin(lab);
             return float3{ linToSrgb(lin.x), linToSrgb(lin.y), linToSrgb(lin.z) };
         };
-        // Exact black must never produce NaN
+        // Exact black must never produce NaN, and primaries must round-trip without channel error
         float3 blackLab = srgbToOklab(float3{0, 0, 0});
         assert(std::isfinite(blackLab.x) && std::isfinite(blackLab.y) && std::isfinite(blackLab.z));
         assert(blackLab.x == 0.0f && blackLab.y == 0.0f && blackLab.z == 0.0f);
+        for (const float3& primary : { float3{1, 0, 0}, float3{0, 1, 0}, float3{0, 0, 1}, float3{1, 1, 0}, float3{1, 0, 1}, float3{0, 1, 1} }) {
+            float3 linRt = oklabToLin(srgbToOklab(primary));
+            assert(std::max(-linalg::minelem(linRt), linalg::maxelem(linRt) - 1.0f) < 1e-5f);
+            assert(linalg::maxelem(linalg::abs(oklabToSrgb(srgbToOklab(primary)) - primary)) < 1e-4f);
+        }
         // Red -> Green midpoint in OKLab avoids sRGB's ~21% muddy dark dip
         float3 redLab = srgbToOklab(float3{1, 0, 0});
         float3 greenLab = srgbToOklab(float3{0, 1, 0});
