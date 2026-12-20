@@ -226,6 +226,15 @@ static void testGamut()
 	std::cout << "Blue to green, maximum lightness error " << maxLightness << ", hue error (degrees) " << maxHue << '\n';
 #ifndef R5_BASELINE
 	assert(maxLightness < .002f && maxHue < .6f);
+	// Every sRGB primary and secondary must round-trip without false gamut-clamp green injection.
+	for (const float3& corner : {
+		float3{1.f, 0.f, 0.f}, float3{.9f, 0.f, 0.f}, float3{0.f, 1.f, 0.f}, float3{0.f, 0.f, 1.f},
+		float3{1.f, 1.f, 0.f}, float3{0.f, 1.f, 1.f}, float3{1.f, 0.f, 1.f}, float3{1.f, 1.f, 1.f}
+	})
+	{
+		const float3 rt = oklab_to_srgb(srgb_to_oklab(corner));
+		assert(maxelem(linalg::abs(rt - corner)) < 1e-4f);
+	}
 #endif
 }
 
@@ -238,6 +247,7 @@ static void testMotion()
 	const auto run = [&](float start, float target, int width) {
 		std::vector<float3> frame(165, float3{.2f});
 		frame[0] = float3{start};
+		frame[2] = float3{.9f, 0.f, 0.f}; // Stationary pure red must not blip green while LED 0 moves.
 		filter.resetToColors(std::vector<float3>(frame), 0);
 		int t90 = -1;
 		float prev = start, peak = 0;
@@ -253,6 +263,7 @@ static void testMotion()
 			const float v = out->at(0).x;
 			assert(std::isfinite(v) && v >= 0 && v <= 1);
 			assert(maxelem(linalg::abs(out->at(1) - float3{.2f})) < .00001f);
+			assert(maxelem(linalg::abs(out->at(2) - float3{.9f, 0.f, 0.f})) < 1e-4f);
 			if (width >= 800)
 				assert((v - prev)*(target - start) >= -.00001f);
 			peak = std::max(peak, v);

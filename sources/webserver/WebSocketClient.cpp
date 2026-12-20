@@ -43,7 +43,7 @@ struct PreviewWork
 			&& !std::memcmp(previous->rawMem(), image.rawMem(), size_t(image.width()) * image.height() * sizeof(ColorRgb));
 		const auto begin = PreviewFrame::now();
 		if (!repeat)
-			jpegSize = utils_image::encodeJpeg(jpeg, image, image.width() > 800);
+			jpegSize = utils_image::encodeJpeg(jpeg, image, image.width() > 560);
 		frame.metadata["jpegUs"] = int(PreviewFrame::now() - begin);
 		if (!frame.mapped.empty())
 		{
@@ -68,6 +68,7 @@ struct PreviewSender
 	std::shared_ptr<PreviewWork> work;
 	std::optional<Image<ColorRgb>> last;
 	std::vector<uint8_t> storage;
+	int64_t lastCongestionFeedback = 0;
 	quint32 encoded = 0, repeats = 0, skips = 0;
 };
 
@@ -84,7 +85,22 @@ void WebSocketClient::pumpPreview()
 	const auto now = PreviewFrame::now();
 	// Drop before encoding when a slow reader is backing up. Never discard
 	// half a frame once its WebSocket header has gone out.
-	const bool congested = _socket->bytesToWrite() > 128 * 1024;
+	// Allow enough headroom (~256 KB) to absorb short Wi-Fi TX pauses at 60 FPS
+	// without falsely collapsing the pacer, and coalesce rapid congestion strikes
+	// from a single burst so one hiccup cannot drop 144 -> 15 FPS at once.
+	const bool congested = _socket->bytesToWrite() > 256 * 1024;
+	auto recordPressure = [&](bool pressure) {
+		if (!pressure)
+		{
+			session.pacer.feedback(now, false);
+			return;
+		}
+		if (now - session.lastCongestionFeedback >= 250000)
+		{
+			session.lastCongestionFeedback = now;
+			session.pacer.feedback(now, true);
+		}
+	};
 	if (session.work)
 	{
 		if (!session.work->done.load(std::memory_order_acquire)) return;
@@ -92,7 +108,7 @@ void WebSocketClient::pumpPreview()
 		auto& meta = work->frame.metadata;
 		const auto age = now - work->frame.arrived;
 		const bool skip = congested || age > 120000 || (!work->repeat && work->jpegSize == 0);
-		session.pacer.feedback(now, skip || meta.value("jpegUs").toInt() > 800000 / session.pacer.rate());
+		recordPressure(skip || meta.value("jpegUs").toInt() > 800000 / session.pacer.rate());
 		if (skip) ++session.skips;
 		else
 		{
@@ -139,7 +155,7 @@ void WebSocketClient::pumpPreview()
 	session.pacer.advance(now);
 	if (congested || now - frame.arrived > 100000)
 	{
-		session.pacer.feedback(now, true);
+		recordPressure(true);
 		++session.skips;
 		return;
 	}
@@ -160,7 +176,7 @@ void WebSocketClient::pumpPreview()
 	{
 		delete task;
 		++session.skips;
-		session.pacer.feedback(now, true);
+		recordPressure(true);
 	}
 }
 

@@ -1,8 +1,8 @@
-# HyperHDR for Android TV • R17 development build
+# HyperHDR for Android TV • R18 development build
 
-[Download dev32](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev32) · [Install and roll back](#install-and-try) · [Build](#build-on-linux-x86-64) · [Tests](RESULTS.md) · [Source and notices](DISTRIBUTION.md)
+[Download dev32](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev33) · [Install and roll back](#install-and-try) · [Build](#build-on-linux-x86-64) · [Tests](RESULTS.md) · [Source and notices](DISTRIBUTION.md)
 
-Install **Ambilight-R17-Android-dev32.apk** for the full app. The smaller probe is optional. Both are debug-signed prerelease builds for a trusted network. Back up before updating. Android requires approval to start sharing again after an update.
+Install **Ambilight-R18-Android-dev33.apk** for the full app. The smaller probe is optional. Both are debug-signed prerelease builds for a trusted network. Back up before updating. Android requires approval to start sharing again after an update.
 
 **Capture limits.** On the tested XR-75X90K, the TV could share menus but could not supply the HDMI picture. The paired onn 4K Pro can share some pictures at the source. Netflix video was unavailable. YouTube menus appeared, but video sync remains unverified on dev26. See the [device measurements](RESULTS.md) before installing.
 

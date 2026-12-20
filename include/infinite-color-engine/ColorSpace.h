@@ -118,7 +118,7 @@ namespace ColorSpaceMath
 	constexpr float3x3 oklabInvM1 = matrixF({
 		+4.0767416621f, -3.3077115913f, +0.2309699292f,
 		-1.2684380046f, +2.6097574011f, -0.3413193965f,
-		-0.0228834462f, -0.7034186147f, +1.7263020608f
+		-0.0041960863f, -0.7034186147f, +1.7076147010f
 		});
 
 	std::vector<double2> getPrimaries(PRIMARIES primary);

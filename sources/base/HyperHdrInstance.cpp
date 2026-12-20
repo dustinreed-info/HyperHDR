@@ -824,8 +824,6 @@ void HyperHdrInstance::setInputImage(int priority, const Image<ColorRgb>& image,
 		{
 			if (isImage)
 			{
-				std::vector<linalg::aliases::float3> colors;
-
 				if (_framePriority != priority) {
 					_framePriority = priority;
 					refreshIceSource();
@@ -835,6 +833,18 @@ void HyperHdrInstance::setInputImage(int priority, const Image<ColorRgb>& image,
 				}
 				++_receivedFrames;
 				_arrivals.record();
+
+				// Skip expensive per-pixel averaging and blackborder detection for
+				// disabled instances with no active preview or color stream listeners.
+				static const QMetaMethod rawColorsSignal = QMetaMethod::fromSignal(&HyperHdrInstance::SignalRawColorsChanged);
+				static const QMetaMethod imageUpdatedSignal = QMetaMethod::fromSignal(&HyperHdrInstance::SignalInstanceImageUpdated);
+				const bool hasConsumers = _ledDeviceWrapper->enabled()
+					|| isSignalConnected(imageUpdatedSignal)
+					|| isSignalConnected(rawColorsSignal);
+				if (!hasConsumers)
+					return;
+
+				std::vector<linalg::aliases::float3> colors;
 				_imageProcessor->processFrame(colors, image);
 				if (!colors.empty()) ++_processedFrames;
 #ifdef __ANDROID__
