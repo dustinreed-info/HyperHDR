@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -9,6 +10,8 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 identity = '02:00:00:00:00:41'
 rgb = bytes.fromhex('ff0000')*48 + bytes.fromhex('0000ff')*48
@@ -24,6 +27,7 @@ def fixture(port):
     s.missed, s.mode_reads = set(), 0
     s.expired = set()
     s.denied = set()
+    s.token, s.rotate = token, False
     threading.Thread(target=s.serve_forever, args=(.025,), daemon=True).start()
     return s
 
@@ -50,7 +54,7 @@ class Fake(BaseHTTPRequestHandler):
                                      bytes_per_led=t.stride, number_of_led=540, frame_rate=14.91))
         if path == 'fw/version':
             return self.respond(dict(version=t.version))
-        if self.headers.get('X-Auth-Token') != token:
+        if self.headers.get('X-Auth-Token') != t.token:
             return self.send_error(401)
         if path == 'led/layout/full':
             coords = [dict(x=i%30, y=i//30, z=0) for i in range(t.layout)]
@@ -76,8 +80,10 @@ class Fake(BaseHTTPRequestHandler):
         t = self.server
         t.calls.append(self.path)
         if self.path == '/xled/v1/login' and len(base64.b64decode(obj['challenge'])) == 32:
-            return self.respond({'authentication_token':token, 'challenge-response':'example'})
-        if self.headers.get('X-Auth-Token') != token:
+            if t.rotate:
+                t.token = base64.b64encode(os.urandom(8)).decode()
+            return self.respond({'authentication_token':t.token, 'challenge-response':'example'})
+        if self.headers.get('X-Auth-Token') != t.token:
             return self.send_error(401)
         if self.path == '/xled/v1/verify' and obj == {'challenge-response':'example'}:
             return self.respond({})
@@ -320,6 +326,50 @@ class TreeTests(unittest.TestCase):
                 self.assertEqual(self.server.transitions, [])
                 self.server.mode = 'movie'
         self.assertEqual(self.run_phases((100, 0), (190, 0), before=release)[-2], 'Streaming')
+        self.assertEqual(self.server.transitions, ['rt', 'off'])
+
+    def test_shares_tree_with_a_polling_client(self):
+        # A real tree accepts one login at a time. Another client polls it and
+        # logs in again whenever its own token has been replaced.
+        self.server.rotate = True
+        stop, valid = threading.Event(), []
+
+        def receive():
+            while not stop.is_set():
+                try:
+                    data = self.udp.recv(65535)
+                except socket.timeout:
+                    continue
+                if data[1:9] == base64.b64decode(self.server.token):
+                    valid.append(time.monotonic())
+
+        def ask(path, own, body=None):
+            request = urllib.request.Request('http://127.0.0.1:17776/xled/v1/'+path, body, {'X-Auth-Token': own})
+            return json.load(urllib.request.urlopen(request, timeout=2))
+
+        def poll():
+            own = ''
+            challenge = json.dumps({'challenge': base64.b64encode(bytes(32)).decode()}).encode()
+            pause = 5
+            while not stop.wait(pause):
+                pause = 15
+                for _ in range(12):
+                    try:
+                        ask('led/mode', own)
+                    except urllib.error.HTTPError:
+                        own = ask('login', own, challenge)['authentication_token']
+                    time.sleep(.15)
+
+        threads = [threading.Thread(target=x) for x in (receive, poll)]
+        for t in threads:
+            t.start()
+        self.run_phases((700, 0))
+        stop.set()
+        for t in threads:
+            t.join()
+        longest = max(b-a for a, b in zip(valid, valid[1:]))
+        print(f'longest pause {longest:.2f} s, {len(valid)//2} frames accepted', file=sys.stderr)
+        self.assertLess(longest, 2)
         self.assertEqual(self.server.transitions, ['rt', 'off'])
 
     def test_busy_tree_unchanged(self):

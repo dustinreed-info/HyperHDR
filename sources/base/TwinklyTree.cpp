@@ -196,7 +196,11 @@ struct Painter {
 				target=mix(target,Pixel{peak,peak,peak},.35f*pulse);
 				for (auto& c:target) c*=.67f+.33f*pulse;
 			}
-			for (auto& c:target) c=c<2.f ? 0.f : c*level;
+			// Picture values are gamma encoded, so sending them unchanged gives
+			// pale colors on LEDs. Square the channel ratios but keep the
+			// strongest channel. A full gamma curve would black out dark scenes.
+			const float top=std::max(1.f,*std::max_element(target.begin(),target.end()));
+			for (auto& c:target) c=c<2.f ? 0.f : c*c/top*level;
 			auto& p=previous[i];
 			p=mix(p,target,blend);
 			auto quant=[](float c) { return static_cast<unsigned char>(std::clamp(int(c+.5f),0,255)); };
@@ -220,8 +224,9 @@ struct Session {
 	bool owned=false, offOnIdle=false;
 	int missedReads=0, renewals=0;
 	QString identity;
-	Clock::time_point lastRenewal{};
+	std::array<Clock::time_point,5> renewalTimes{};
 	bool denied=false;
+	bool limited=false;
 	bool transient=false;
 	bool expired=false;
 	// Set when leaving realtime mode could not be confirmed. The tree may still
@@ -294,6 +299,10 @@ struct Session {
 			if (!result.isEmpty()) lastError="Missing mode";
 			++missedReads;
 			if (expired) {
+				// The tree accepts one login at a time, so another client has
+				// just taken over the token. Let its short poll finish first.
+				// Logging in at once would make both sides cancel each other.
+				if (renewals) QThread::msleep(600);
 				if (!renewSession()) return {};
 				const auto after=ask("led/mode",{},500);
 				if (!after.value("mode").toString().isEmpty()) return after;
@@ -340,12 +349,12 @@ struct Session {
 	bool renewSession()
 	{
 		const auto now=Clock::now();
-		if (denied || identity.isEmpty() ||
-			(lastRenewal!=Clock::time_point{} && now-lastRenewal<Ms(8000))) {
+		auto& oldest=renewalTimes[size_t(renewals)%renewalTimes.size()];
+		limited=oldest!=Clock::time_point{} && now-oldest<Ms(15000);
+		if (denied || identity.isEmpty() || limited) {
 			denied=true;
 			return false;
 		}
-		lastRenewal=now;
 		token.clear();
 		const auto info=ask("gestalt");
 		if (!matches(info,identity) || info["number_of_led"].toInt()!=painter.count ||
@@ -354,6 +363,7 @@ struct Session {
 			token.clear();
 			return false;
 		}
+		oldest=now;
 		++renewals;
 		return true;
 	}
@@ -761,9 +771,9 @@ private:
 				const auto current=session.readMode().value("mode").toString();
 				if (current!="rt") {
 					if (current.isEmpty()) {
-						if ((session.expired || session.transient) && recoveries<2) {
+						if ((session.expired || session.transient) && recoveries<(session.expired ? 4 : 2)) {
 							++recoveries;
-							retry=Clock::now()+Ms(session.denied ? 8100 : 1000*recoveries);
+							retry=Clock::now()+Ms(session.limited ? 8100 : session.denied ? 700 : 1000*recoveries);
 							state("Rechecking tree mode",session);
 							continue;
 						}
@@ -775,7 +785,7 @@ private:
 					state("Twinkly mode changed",session);
 				}
 				recoveries=setbacks=0;
-				check=Clock::now()+Ms(session.renewals ? 1000 : 2500);
+				check=Clock::now()+Ms(session.renewals ? 500 : 2500);
 				continue;
 			}
 			if (now<next) { msleep(3); continue; }
