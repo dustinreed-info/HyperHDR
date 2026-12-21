@@ -1,5 +1,9 @@
 # R13 Android TV development notes
 
+## 18.0-dev35
+* The Twinkly tree recovers in about a second when another client, such as a home automation poll, takes over its login. Before, a second takeover within 8 seconds paused the picture.
+* Tree colors are deeper at the same brightness.
+
 ## 18.0-dev34
 
 * The Twinkly tree recovers by itself after a Wi-Fi drop, a power cycle or an unfinished handoff. Another sender is never taken over. Loopback tests cover each case.
