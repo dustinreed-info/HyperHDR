@@ -1,5 +1,10 @@
 # R13 Android TV development notes
 
+## 18.0-dev34
+
+* The Twinkly tree recovers by itself after a Wi-Fi drop, a power cycle or an unfinished handoff. Another sender is never taken over. Loopback tests cover each case.
+* JSON client sockets are freed on disconnect (upstream #1607).
+
 ## 13.0-dev27 shared preview
 
 * Merged the webOS R13 engine into the dev26 Android branch. The new Smooth option buffers the viewer only. A still image can resume after a long interruption with a repeat message.
