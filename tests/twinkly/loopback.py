@@ -271,6 +271,58 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(self.results[-1]['state'], 'Check tree mode after disconnect')
         self.assertEqual(self.results[-1]['errors'], 1)
 
+    def run_phases(self, *phases, before=None):
+        """Alternate (frames, pause seconds). before(i) runs ahead of phase i."""
+        args = [program, '127.0.0.1', identity, 'Cinematic', '25', '14', 'off']
+        with tempfile.TemporaryFile() as log, subprocess.Popen(args, stdin=subprocess.PIPE, stdout=log) as proc:
+            for i, (count, pause) in enumerate(phases):
+                if before:
+                    before(i)
+                for _ in range(count):
+                    proc.stdin.write(frame)
+                    proc.stdin.flush()
+                    time.sleep(.04)
+                time.sleep(pause)
+            proc.stdin.close()
+            proc.wait(timeout=8)
+            log.seek(0)
+            self.results = [json.loads(x) for x in log]
+        return [x['state'] for x in self.results]
+
+    def test_streams_again_after_unconfirmed_handoff(self):
+        # All reads fail while the picture stops. The tree stays in realtime mode.
+        self.server.missed = {3, 4, 5}
+        states = self.run_phases((10, 2), (170, 0))
+        self.assertIn('Check tree mode after disconnect', states)
+        self.assertEqual(states[-2], 'Streaming')
+        self.assertEqual(self.server.transitions, ['rt', 'off'])
+
+    def test_finishes_handoff_without_picture(self):
+        self.server.missed = {3, 4, 5}
+        self.run_phases((10, 8))
+        self.assertEqual(self.server.transitions, ['rt', 'off'])
+        self.assertEqual(self.server.mode, 'off')
+
+    def test_streams_again_after_power_cycle(self):
+        # The tree is unreachable for several polls and then returns in movie mode.
+        def cycle(i):
+            if i == 1:
+                self.server.missed = set(range(self.server.mode_reads+1, self.server.mode_reads+13))
+                self.server.mode = 'movie'
+        states = self.run_phases((20, 0), (330, 0), before=cycle)
+        self.assertGreaterEqual(self.results[-1]['errors'], 1)
+        self.assertEqual(states[-2], 'Streaming')
+        self.assertEqual(self.server.transitions, ['rt', 'rt', 'off'])
+
+    def test_other_sender_keeps_tree_until_done(self):
+        self.server.mode = 'rt'
+        def release(i):
+            if i == 1:
+                self.assertEqual(self.server.transitions, [])
+                self.server.mode = 'movie'
+        self.assertEqual(self.run_phases((100, 0), (190, 0), before=release)[-2], 'Streaming')
+        self.assertEqual(self.server.transitions, ['rt', 'off'])
+
     def test_busy_tree_unchanged(self):
         self.server.mode = 'rt'
         self.assertEqual(self.run_frames(count=8), [])

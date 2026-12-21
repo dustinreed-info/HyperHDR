@@ -225,6 +225,10 @@ struct Session {
 	bool denied=false;
 	bool transient=false;
 	bool expired=false;
+	// Set when leaving realtime mode could not be confirmed. The tree may still
+	// be in the realtime session this worker started.
+	bool orphaned=false;
+	Clock::time_point orphanedAt{};
 	QByteArray coordinates;
 	QString lastError;
 	int fps=14;
@@ -398,6 +402,21 @@ struct Session {
 	bool restore(bool idle=false)
 	{
 		if (!owned) return true;
+		orphaned=!release(idle);
+		if (orphaned) orphanedAt=Clock::now();
+		return !orphaned;
+	}
+
+	// Only a recent unfinished handoff may be resumed. Later realtime sessions
+	// are assumed to belong to another sender.
+	bool resumable()
+	{
+		if (orphaned && Clock::now()-orphanedAt>std::chrono::minutes(10)) orphaned=false;
+		return orphaned;
+	}
+
+	bool release(bool idle)
+	{
 		owned=false;
 		const auto current=readMode();
 		const auto mode=current.value("mode").toString();
@@ -634,21 +653,39 @@ private:
 		}
 		Grid grid;
 		bool ready=false, manual=false;
-		unsigned recoveries=0;
+		unsigned recoveries=0, setbacks=0;
 		Clock::time_point next{},check{},retry{};
 		unsigned epoch=0;
+		// Start over with a new login after a growing delay (5 to 60 seconds).
+		// A tree that lost power or Wi-Fi comes back without a settings change.
+		auto backoff=[&](const QString& title) {
+			++failures;
+			ready=false;
+			recoveries=0;
+			retry=Clock::now()+Ms(std::min(5000<<std::min(setbacks++,4u),60000));
+			state(title,session);
+		};
 		while (!stopping && !changed) {
 			const auto now=Clock::now();
 			if (!fresh(grid) || (session.owned && epoch!=grid.epoch)) {
 				if (session.owned) {
-					if (!session.restore(true)) {
-						++failures;
-						state("Check tree mode after disconnect",session);
-						return;
+					if (session.restore(true)) {
+						state("Waiting for picture",session);
+						recoveries=setbacks=0;
+						retry={};
+					} else backoff("Check tree mode after disconnect");
+				} else if (now>=retry && session.resumable()) {
+					// Finish the earlier handoff so the tree is not left in realtime mode.
+					ready=ready || session.setup(cfg,mac).isEmpty();
+					const auto mode=ready ? session.readMode().value("mode").toString() : QString{};
+					session.owned=mode=="rt";
+					if (mode.isEmpty() || !session.restore(true)) backoff("Check tree mode after disconnect");
+					else {
+						session.orphaned=false;
+						setbacks=0;
+						retry={};
+						state("Waiting for picture",session);
 					}
-					state("Waiting for picture",session);
-					recoveries=0;
-					retry={};
 				}
 				manual=false;
 				msleep(40);
@@ -657,40 +694,46 @@ private:
 			if (manual || now<retry) { msleep(60); continue; }
 			if (!ready || now>=session.renew) {
 				if (session.owned && !session.restore()) {
-					++failures;
-					state("Check tree mode after disconnect",session);
-					return;
+					backoff("Check tree mode after disconnect");
+					continue;
 				}
 				state("Connecting to tree",session);
 				const auto error=session.setup(cfg,mac);
 				ready=error.isEmpty();
 				if (!ready) {
-					++failures;
-					state(error,session);
-					if (!session.transient && !(error=="No tree layout" && session.expired)) return;
-					retry=Clock::now()+Ms(15000);
+					backoff(error);
+					// These need different settings or hardware. Trying again cannot help.
+					if (QStringList{"Controller identity mismatch","Requires Twinkly realtime v3",
+						"Unsupported LED profile","Invalid frame rate"}.contains(error)) return;
 				}
 				continue;
 			}
 			if (!session.owned) {
 				if (!session.matches(session.ask("gestalt"),mac)) {
-					++failures;
-					state("Tree unavailable or changed",session);
-					ready=false;
-					retry=Clock::now()+Ms(15000);
+					backoff("Tree unavailable or changed");
 					continue;
 				}
 				auto mode=session.readMode();
 				const QString before=mode.value("mode").toString();
-				if (before.isEmpty() && session.transient) {
-					state("Tree unavailable",session);
-					ready=false;
-					retry=Clock::now()+Ms(15000);
+				if (before.isEmpty()) {
+					backoff("Tree unavailable");
 					continue;
 				}
+				if (before=="rt" && session.resumable()) {
+					// Still in the session this worker could not close. Carry on with it.
+					session.owned=true;
+					session.orphaned=false;
+					session.painter.reset();
+					epoch=grid.epoch;
+					check=Clock::now()+Ms(2500);
+					next=Clock::now();
+					continue;
+				}
+				session.orphaned=false;
 				if (!QStringList{"off","demo","movie","playlist","effect","color"}.contains(before)) {
+					// Never take over another sender. Look again in case it finishes.
 					state("Tree busy or mode unavailable",session);
-					manual=true;
+					retry=Clock::now()+Ms(10000);
 					continue;
 				}
 				if (!fresh(grid)) continue;
@@ -702,9 +745,8 @@ private:
 				session.owned=true;
 				if (session.ask("led/mode",{{"mode","rt"}}).isEmpty() ||
 					session.readMode().value("mode").toString()!="rt") {
-					++failures;
-					state(session.restore() ? "Tree refused realtime" : "Check tree mode",session);
-					return;
+					backoff(session.restore() ? "Tree refused realtime" : "Check tree mode");
+					continue;
 				}
 				check=Clock::now()+Ms(2500);
 				next=Clock::now();
@@ -726,15 +768,14 @@ private:
 							state("Rechecking tree mode",session);
 							continue;
 						}
-						++failures;
-						state(session.restore() ? "Tree connection lost" : "Check tree mode",session);
-						return;
+						backoff(session.restore() ? "Tree connection lost" : "Check tree mode");
+						continue;
 					}
 					session.owned=false;
 					manual=true;
 					state("Twinkly mode changed",session);
 				}
-				recoveries=0;
+				recoveries=setbacks=0;
 				check=Clock::now()+Ms(session.renewals ? 1000 : 2500);
 				continue;
 			}
@@ -742,9 +783,8 @@ private:
 			session.painter.render(grid,session.fps);
 			if (!fresh(grid) || epoch!=grid.epoch) continue;
 			if (!session.send()) {
-				++failures;
-				state(session.restore() ? "Tree send failed" : "Check tree mode",session);
-				return;
+				backoff(session.restore() ? "Tree send failed" : "Check tree mode");
+				continue;
 			}
 			++sent;
 			state("Streaming",session,&grid);
