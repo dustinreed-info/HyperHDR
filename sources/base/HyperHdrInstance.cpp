@@ -204,6 +204,7 @@ void HyperHdrInstance::start()
 			_ledDeviceWrapper->setIceSource(sample);
 	});
 	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalSetGlobalImage, this, &HyperHdrInstance::signalSetGlobalImageHandler);
+	connect(GlobalSignals::getInstance(), &GlobalSignals::SignalSetGlobalImage, this, _backlog.counter(), Qt::DirectConnection);
 
 	// if there is no startup / background effect and no sending capture interface we probably want to push once BLACK (as PrioMuxer won't emit a priority change)
 	update();
@@ -748,6 +749,12 @@ void HyperHdrInstance::signalSetGlobalImageHandler(int priority, const Image<Col
 	if (!_muxer->hasPriority(priority))
 	{
 		_muxer->registerInput(priority, origin, clientDescription);
+	}
+
+	if (_backlog.superseded(priority))
+	{
+		if (priority == _framePriority && priority == _muxer->getCurrentPriority()) ++_receivedFrames;
+		return;
 	}
 
 	setInputImage(priority, image, timeout_ms);

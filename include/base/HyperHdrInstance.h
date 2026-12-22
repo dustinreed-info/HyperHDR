@@ -22,6 +22,7 @@
 #include <utils/settings.h>
 #include <utils/Components.h>
 #include <base/LedString.h>
+#include <base/FrameBacklog.h>
 #include <effects/EffectDefinition.h>
 #include <QElapsedTimer>
 #include <utils/FrameIntervals.h>
@@ -149,6 +150,7 @@ private:
 	QElapsedTimer _controllerPoll, _controllerAge, _controllerLegacy, _stripLegacy;
 	int _controllerCacheAge = 0;
 	int _framePriority = -1;
+	FrameBacklog _backlog;
 	quint32 _receivedFrames = 0, _processedFrames = 0;
 	QNetworkAccessManager* _diagnosticsNetwork = nullptr;
 	QString _controllerHost;
