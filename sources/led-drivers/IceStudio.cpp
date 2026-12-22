@@ -29,6 +29,7 @@ IceStudio::IceStudio(const QJsonObject& device, const QString& path) : _path(pat
 		white.append(std::clamp(device[QStringLiteral("ice_white_temperatur_") + channel].toDouble(1), 0., 1.));
 	QJsonObject common{{"white", white}, {"intensity", std::clamp(device["ice_white_led_intensity"].toDouble(1.8), .5, 5.)},
 		{"threshold", std::clamp(device["ice_white_mixer_threshold"].toDouble(), 0., 1.)}};
+	_balance = device["ice_white_balance"].toBool();
 	QJsonObject enhanced = common;
 	enhanced["reserve"] = 0;
 	enhanced["shadows"] = device["stabilizeNearBlack"].toBool() ? 1 : 0;
@@ -84,7 +85,9 @@ QString IceStudio::profile(const QJsonObject& bank) const
 IceSelection IceStudio::selection(const QJsonObject& bank) const
 {
 	const auto pair = bank["profiles"].toObject()[profile(bank)].toObject();
-	return {tuning(pair["standard"].toObject()), tuning(pair["enhanced"].toObject()), bank["engine"] == "standard"};
+	IceSelection result{tuning(pair["standard"].toObject()), tuning(pair["enhanced"].toObject()), bank["engine"] == "standard"};
+	result.standard.balance = result.enhanced.balance = _balance;
+	return result;
 }
 
 void IceStudio::publish()

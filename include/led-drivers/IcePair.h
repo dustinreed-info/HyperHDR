@@ -12,6 +12,8 @@ struct IceTuning
 	float reserve = 0;
 	int shadows = 0;
 	bool adaptive = false;
+	// Drive RGB in the proportions of the white LED, so mixed and direct whites match.
+	bool balance = false;
 	bool operator==(const IceTuning&) const = default;
 };
 
@@ -40,18 +42,20 @@ public:
 			const auto& s = settings.standard;
 			if (!_ranStandard || reorder || s != _previous.standard)
 				_standard = StandardIce{};
-			_standard.renderRgbwFrame(colors, interval, s.threshold, s.intensity, s.white, _bytes, 0, order);
+			_standard.renderRgbwFrame(colors, interval, s.threshold, s.intensity, mixerWhite(s), _bytes, 0, order);
 			_a.resize(colors.size() * 4);
 			// Preserve upstream quantization and temporal behavior inside DDP RGBW64.
 			for (size_t i = 0; i < _a.size(); ++i) _a[i] = uint16_t(_bytes[i]) * 257;
+			balance(_a, s, order);
 		}
 		if (!settings.useStandard || compare)
 		{
 			const auto& s = settings.enhanced;
 			if (!_ranEnhanced || reorder || s != _previous.enhanced || settings.useStandard != _previous.useStandard)
 				resetAdaptive();
-			_enhanced.renderRgbwFrame16(colors, s.threshold, s.intensity, s.white, _b, order, s.reserve,
+			_enhanced.renderRgbwFrame16(colors, s.threshold, s.intensity, mixerWhite(s), _b, order, s.reserve,
 				s.adaptive ? &_history : nullptr, interval);
+			balance(_b, s, order);
 			if (s.shadows == 1)
 				InfiniteColorEngineRgbw::stabilizeNearBlack(_b);
 			if (s.shadows == 2)
@@ -72,6 +76,36 @@ public:
 	const Frame& enhanced() const { return _b; }
 
 private:
+	static linalg::aliases::float3 mixerWhite(const IceTuning& s)
+	{
+		return s.balance ? linalg::aliases::float3{1.f} : s.white;
+	}
+
+	// The mixer has split a neutral amount into W and equal RGB. Scale the RGB
+	// part to the measured color of W. Applying the tint before the mixer would
+	// make neutral colors look saturated to the RGB reserve.
+	static void balance(Frame& frame, const IceTuning& s, Order order)
+	{
+		if (!s.balance) return;
+		const auto white = linalg::clamp(s.white, 0.f, 1.f);
+		int r = 0, g = 1, b = 2;
+		switch (order)
+		{
+			case Order::ORDER_BGR: r = 2; b = 0; break;
+			case Order::ORDER_RBG: g = 2; b = 1; break;
+			case Order::ORDER_GRB: r = 1; g = 0; break;
+			case Order::ORDER_GBR: r = 2; g = 0; b = 1; break;
+			case Order::ORDER_BRG: r = 1; g = 2; b = 0; break;
+			default: break;
+		}
+		for (size_t i = 0; i + 3 < frame.size(); i += 4)
+		{
+			frame[i+r] = uint16_t(frame[i+r] * white.x + .5f);
+			frame[i+g] = uint16_t(frame[i+g] * white.y + .5f);
+			frame[i+b] = uint16_t(frame[i+b] * white.z + .5f);
+		}
+	}
+
 	// In the first 8-bit step only, reject small reversals around the
 	// midpoint. A true black or bright edge always escapes in one tick.
 	void protectShadows()

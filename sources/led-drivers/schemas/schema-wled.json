@@ -302,6 +302,20 @@
 					"twinklyEnabled": true
 				}
 			}
+		},
+		"ice_white_balance": {
+			"type": "boolean",
+			"format": "checkbox",
+			"title": "wledIceWhiteBalance",
+			"default": false,
+			"options": {
+				"dependencies": {
+					"useDdp": true,
+					"ddp16bit": true,
+					"enable_ice_rgbw": true
+				}
+			},
+			"propertyOrder": 22
 		}
 	},
 	"additionalProperties": true

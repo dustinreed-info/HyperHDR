@@ -620,7 +620,7 @@ std::pair<bool, int> DriverNetWled::writeInfiniteColors(SharedOutputColors nonli
 		if (result >= 0)
 		{
 			const auto& tuning = _studio->active();
-			_preview.offer(channels, _colorOrder, tuning.white, tuning.intensity);
+			_preview.offer(channels, _colorOrder, tuning.white, tuning.intensity, FrameIntervals::now(), tuning.balance);
 			_studio->submitted();
 		}
 		return { true, result };

@@ -32,7 +32,7 @@ struct Mock {
     uint32_t ms = 8;
     uint32_t age() const { return ms; }
     void submitted() {}
-    int intensity=0, white=0;
+    int intensity=0, white=0; bool balance=false;
     template<class... Args> void offer(Args...) {}
     const Mock& active() { return *this; }
     int render(const Frame&,int,int) { return 0; }

@@ -1165,6 +1165,7 @@
   "wledAdaptiveDdp": "Limit queued RGBW64 updates at 100 Hz or faster (experimental, Linux or Android, up to 180 LEDs)",
   "wledUseTimeout": "Use WLED realtime timeout when DDP stops",
   "wledStreamOnly": "Let WLED handle idle lighting (skip power, brightness and state restoration)",
+  "wledIceWhiteBalance": "Match RGB to the white LED color set above (RGBW64)",
   "wledStabilizeNearBlack": "Reduce near-black flicker on 8-bit strips (RGBW64)",
   "wledDdp16bit": "Send 16-bit RGB48 or RGBW64 over DDP (requires compatible WLED fork)",
   "edt_conf_mqtt_heading_title": "MQTT client",
