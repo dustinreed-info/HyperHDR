@@ -2,7 +2,7 @@ package info.dustinreed.ambilight;
 
 import android.app.*;
 import android.graphics.*;
-import android.media.MediaPlayer;
+import android.media.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -10,40 +10,51 @@ import java.io.*;
 import java.util.*;
 
 /** Play an unprotected local clip through a TextureView, so the visible video joins the UI layer.
- * No library permission, network stream, software decoder or protected surface is requested. */
-final class ClipPlayer implements TextureView.SurfaceTextureListener {
+ * A clip with a small copy next to it, film.mp4 and film.lights.mp4, keeps its own hardware layer and
+ * HDR format instead. The lights then follow the copy, without screen sharing. */
+final class ClipPlayer implements TextureView.SurfaceTextureListener, SurfaceHolder.Callback {
+    private static final String COPY=".lights.mp4";
     private final Dialog dialog;
-    private final TextureView view;
-    private final File file;
+    private final View view;
+    private final File file, copy;
+    private CompanionZones companion;
     private MediaPlayer player;
     private Surface surface;
     private LocalVideoZones zones;
-    private boolean ready;
+    private volatile boolean ready;
 
     static void choose(Activity page) {
         File dir=page.getExternalFilesDir(Environment.DIRECTORY_MOVIES);
-        File[] clips=dir==null ? null : dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".mp4"));
-        AlertDialog.Builder menu=new AlertDialog.Builder(page).setTitle("Local MP4 • texture playback");
+        File[] clips=dir==null ? null : dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".mp4") &&
+            !f.getName().endsWith(COPY));
+        AlertDialog.Builder menu=new AlertDialog.Builder(page).setTitle("Local MP4");
         if (clips==null || clips.length==0) {
             menu.setMessage("Add an unprotected MP4 to the app’s Movies folder.\n"+dir+"\n\nTexture playback can change HDR appearance. Use Back to exit.").setPositiveButton("Close",null);
         } else {
             Arrays.sort(clips);
             String[] names=new String[clips.length];
-            for(int i=0;i<names.length;i++) names[i]=clips[i].getName();
+            for(int i=0;i<names.length;i++) names[i]=clips[i].getName()+(copy(clips[i]).isFile()?"  •  original picture, lights from small copy":"  •  texture playback");
             menu.setItems(names,(d,i) -> new ClipPlayer(page,clips[i]));
         }
         menu.show();
     }
 
+    private static File copy(File clip) {
+        String name=clip.getName();
+        return new File(clip.getParentFile(),name.substring(0,name.length()-4)+COPY);
+    }
+
     private ClipPlayer(Activity page,File clip) {
         file=clip;
+        copy=copy(clip);
         dialog=new Dialog(page,android.R.style.Theme_Material_NoActionBar_Fullscreen);
         FrameLayout box=new FrameLayout(page);
         box.setBackgroundColor(Color.BLACK);
-        view=new TextureView(page);
+        view=copy.isFile() ? new SurfaceView(page) : new TextureView(page);
         view.setKeepScreenOn(true);
         box.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-        view.setSurfaceTextureListener(this);
+        if (view instanceof SurfaceView video) video.getHolder().addCallback(this);
+        else ((TextureView)view).setSurfaceTextureListener(this);
         dialog.setContentView(box);
         dialog.setOnDismissListener(d -> release());
         dialog.setOnKeyListener((d,key,event) -> {
@@ -57,15 +68,37 @@ final class ClipPlayer implements TextureView.SurfaceTextureListener {
     }
 
     private void error() {
-        Toast.makeText(view.getContext(),"This clip could not play through a texture.",Toast.LENGTH_LONG).show();
+        Toast.makeText(view.getContext(),"This clip could not play.",Toast.LENGTH_LONG).show();
         dialog.dismiss();
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h) {
         surface=new Surface(t);
         zones=new LocalVideoZones(view.getContext(),surface);
+        play(surface,w,h);
+    }
+
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        android.graphics.Rect box=holder.getSurfaceFrame();
+        play(holder.getSurface(),box.width(),box.height());
+        if (player!=null) companion=new CompanionZones(view.getContext(),copy,this::position);
+    }
+    @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int h) {}
+    @Override public void surfaceDestroyed(SurfaceHolder holder) { release(); }
+
+    // Film time in microseconds. The timestamp is anchored to the clock, so it stays exact between updates.
+    private synchronized long position() {
+        if (!ready || player==null) return -1;
+        try {
+            MediaTimestamp t=player.getTimestamp();
+            return t==null ? player.getCurrentPosition()*1000L :
+                t.getAnchorMediaTimeUs()+(long)((System.nanoTime()-t.getAnchorSystemNanoTime())/1000*t.getMediaClockRate());
+        } catch (IllegalStateException e) { return -1; }
+    }
+
+    private void play(Surface target,int w,int h) {
         player=new MediaPlayer();
-        player.setSurface(surface);
+        player.setSurface(target);
         player.setOnPreparedListener(mp -> {
             if (mp!=player) return;
             int x=mp.getVideoWidth(),y=mp.getVideoHeight();
@@ -83,8 +116,9 @@ final class ClipPlayer implements TextureView.SurfaceTextureListener {
         } catch (IOException | RuntimeException e) { error(); }
     }
 
-    private void release() {
+    private synchronized void release() {
         ready=false;
+        if (companion!=null) { companion.close(); companion=null; }
         if (zones!=null) { zones.close(); zones=null; }
         if (player!=null) { player.release(); player=null; }
         if (surface!=null) { surface.release(); surface=null; }

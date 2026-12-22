@@ -14,8 +14,31 @@ public final class Controller extends Service {
     private RouteLink link;
     private RouteSetup setup;
     private volatile EdgeInput edge;
+    private volatile PlayerInput player;
+    private static Controller running;
 
-    boolean sourceActive() { return Capture.active || edge!=null; }
+    boolean sourceActive() { return Capture.active || edge!=null || player!=null; }
+
+    // Main thread. A player keeps its input only while it is bound, and never replaces edge input.
+    static PlayerZoneService.Direct player(boolean bound) {
+        Controller c=running;
+        if (c==null) return null;
+        c.stopPlayer();
+        if (!bound || c.edge!=null) return null;
+        PlayerInput input=new PlayerInput(c);
+        c.player=input;
+        Output.attachEdges(input);
+        input.start();
+        c.status();
+        return input::submit;
+    }
+
+    private void stopPlayer() {
+        if (player==null) return;
+        Output.attachEdges(null);
+        player.close();
+        player=null;
+    }
 
     // Drop packets from the old socket before changing the HDMI route or sender.
     private void stopEdge() {
@@ -54,16 +77,20 @@ public final class Controller extends Service {
                 setup.startWatching();
             }
             ready=true;
+            running=this;
         } catch (RuntimeException | LinkageError e) {
             Log.e(Capture.TAG,"Controller unavailable",e);
             stopSelf();
         }
     }
 
+    private final Runnable tick=this::status;
+
     // Sharing normally supplies the dashboard heartbeat. Edge input can run independently.
     private void status() {
+        main.removeCallbacks(tick);
         Output.publish(this,Capture.active);
-        if (Output.port==0 || edge!=null) main.postDelayed(this::status,1000);
+        if (Output.port==0 || edge!=null || player!=null) main.postDelayed(tick,1000);
     }
 
     // Same main-thread transition as dashboard pairing, with a single connection check.
@@ -98,6 +125,7 @@ public final class Controller extends Service {
         if (automatic && edge==null) {
             EdgeProtocol input=EdgeSettings.read(this);
             if (input!=null) {
+                stopPlayer();
                 edge=new EdgeInput(this,input);
                 Output.attachEdges(edge);
                 edge.start();
@@ -110,9 +138,11 @@ public final class Controller extends Service {
     }
 
     @Override public void onDestroy() {
+        running=null;
         if (setup!=null) setup.close();
         main.removeCallbacksAndMessages(null);
         stopEdge();
+        stopPlayer();
         if (sony!=null) { sony.close(); sony=null; }
         stopLink();
         stopService(new Intent(this,Capture.class));

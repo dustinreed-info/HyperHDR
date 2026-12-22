@@ -1,5 +1,14 @@
 # R13 Android TV development notes
 
+## 18.0-dev39
+
+* Screen sharing pauses by itself while a player on this device sends its own film colors, and continues afterwards. Reading the screen next to a 4K HDR film could freeze the picture.
+* Sharing can start by itself after a restart or an update. This needs two permissions that only the owner can give over ADB: PROJECT_MEDIA and SYSTEM_ALERT_WINDOW. Without them nothing changes.
+
+## 18.0-dev37
+
+* Play local MP4 can keep Dolby Vision or HDR. Put a small SDR copy next to the clip, named like it with .lights.mp4 at the end. The lights follow the copy and screen sharing is not needed. This covers local clips only, not other apps.
+
 ## 18.0-dev36
 
 * New option to match mixed colors to the white LEDs. Gray no longer turns blue as it gets darker. It is off until the white LED color is set.

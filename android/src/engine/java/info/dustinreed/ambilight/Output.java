@@ -29,26 +29,26 @@ final class Output {
     private static boolean sonyOwnsInput;
     private static RouteLink link;
     private static Capture capture;
-    private static EdgeInput edges;
+    private static DirectInput edges;
     private static long edgeUntil;
 
     // All Android inputs share one expiring native priority. Only a submitted packet
     // owns it, and only while the HDMI route and display still permit local output.
-    static synchronized void attachEdges(EdgeInput sender) {
+    static synchronized void attachEdges(DirectInput sender) {
         if (edges!=null) endEdges(edges);
         edges=sender;
         if (loaded && !Capture.active && !sonyOwnsInput)
             idle(sender==null ? SignalState.IDLE : SignalState.EDGE_WAIT);
     }
 
-    static synchronized boolean edgesAllowed(EdgeInput sender) {
+    static synchronized boolean edgesAllowed(DirectInput sender) {
         return loaded && sender==edges && sender.available() && !sonyOwnsInput &&
             (link==null || link.playerAllowed());
     }
 
-    static synchronized boolean edges(EdgeInput sender,ByteBuffer rgb) {
+    static synchronized boolean edges(DirectInput sender,ByteBuffer rgb) {
         if (!edgesAllowed(sender)) return false;
-        if (!push(rgb,EdgeProtocol.WIDTH,EdgeProtocol.HEIGHT,SignalState.EDGE_COLORS)) return false;
+        if (!push(rgb,EdgeProtocol.WIDTH,EdgeProtocol.HEIGHT,sender.source())) return false;
         // Detach the existing display surface during edge input. Reattaching requests
         // a fresh image even if the player has since returned to a stationary menu.
         if (edgeUntil==0 && capture!=null) capture.routeAllowed(false);
@@ -56,14 +56,14 @@ final class Output {
         return true;
     }
 
-    static synchronized void endEdges(EdgeInput sender) {
+    static synchronized void endEdges(DirectInput sender) {
         if (edges!=sender || edgeUntil==0) return;
         edgeUntil=0;
         if (loaded && !sonyOwnsInput) idle(Capture.active?SignalState.STARTING:SignalState.EDGE_WAIT);
         if (capture!=null && !sonyOwnsInput && (link==null || link.localAllowed())) capture.routeAllowed(true);
     }
 
-    static synchronized void expireEdges(EdgeInput sender) {
+    static synchronized void expireEdges(DirectInput sender) {
         if (sender==edges && edgeUntil!=0 &&
                 (SystemClock.elapsedRealtime()>=edgeUntil || !edgesAllowed(sender))) endEdges(sender);
     }
@@ -128,6 +128,7 @@ final class Output {
         sonyNote=note;
         publish(c,Capture.active);
     }
+    static PlayerZoneService.Direct player(boolean bound) { return Controller.player(bound); }
     static void controls(Dashboard page) { SonyControls.add(page); }
     static native int[] stats();
     static native void quit();

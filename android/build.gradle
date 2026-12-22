@@ -9,8 +9,8 @@ android {
         applicationId 'info.dustinreed.ambilight'
         minSdk 28
         targetSdk 35
-        versionCode 18036
-        versionName '18.0-dev36'
+        versionCode 18039
+        versionName '18.0-dev39'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -16,6 +16,7 @@ final class Output {
     static boolean keep(Dashboard page) { return false; }
     static void resume(Dashboard page, boolean quickStart) {}
     static void stop(Capture c,boolean keep) {}
+    static PlayerZoneService.Direct player(boolean bound) { return null; }
     static void controls(Dashboard page) {}
     static void extras(Dashboard page) {}
     static void refresh(Dashboard page) {}

@@ -6,7 +6,7 @@ import java.io.IOException;
 import java.net.*;
 
 /** Single reusable UDP buffer and RGB grid, independent of Android screen sharing. */
-final class EdgeInput implements AutoCloseable {
+final class EdgeInput implements DirectInput,AutoCloseable {
     private final EdgeProtocol protocol;
     private final DisplayMonitor display;
     private final WifiManager.MulticastLock groupTraffic;
@@ -40,9 +40,10 @@ final class EdgeInput implements AutoCloseable {
         worker.start();
     }
 
-    boolean available() { return awake && !closed; }
+    @Override public boolean available() { return awake && !closed; }
+    @Override public int source() { return SignalState.EDGE_COLORS; }
 
-    String status(boolean live) {
+    @Override public String status(boolean live) {
         String mode=protocol.port==EdgeProtocol.DREAM ? "DreamScreen" : "DRGB";
         String state=!awake ? "Standby" : !bound ? "UDP unavailable • Retrying" :
             live ? "Live • estimated colors" : "Waiting for edge colors";

@@ -1,10 +1,14 @@
 package info.dustinreed.ambilight;
 
+import android.app.AppOpsManager;
 import android.content.*;
+import android.os.Process;
 import android.os.ResultReceiver;
+import android.provider.Settings;
 import android.util.Log;
 
-/** Only start the network controller. Projection always comes from the foreground dashboard. */
+/** Starts the network controller. Projection always comes from the foreground dashboard.
+ * The dashboard only opens by itself where the owner has allowed sharing without a question over ADB. */
 public final class Boot extends BroadcastReceiver {
     static boolean enabled(Context c) {
         return c.getSharedPreferences("login",0).contains("initial") &&
@@ -33,6 +37,19 @@ public final class Boot extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent intent) {
         String action=intent.getAction();
         if ((Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))
-                && enabled(c)) start(c,null);
+                && enabled(c)) {
+            start(c,null);
+            share(c);
+        }
+    }
+
+    // Both permissions are off by default. The dashboard returns to the previous screen once sharing runs.
+    // https://developer.android.com/guide/components/activities/background-starts
+    private static void share(Context c) {
+        int mode=c.getSystemService(AppOpsManager.class)
+            .checkOpNoThrow("android:project_media",Process.myUid(),c.getPackageName());
+        if (mode!=AppOpsManager.MODE_ALLOWED || !Settings.canDrawOverlays(c)) return;
+        c.startActivity(new Intent(c,Dashboard.class).setAction(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 }

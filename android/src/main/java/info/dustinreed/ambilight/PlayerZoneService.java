@@ -6,11 +6,16 @@ import android.content.pm.PackageManager;
 import android.os.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Local, signature-restricted input. Binding cannot start capture, grant consent or turn on lights.
+/** Local, signature-restricted input. Binding cannot start capture or grant consent.
+ * The colors go to the controller under the same HDMI route checks. A sharing session is paused
+ * while they arrive, because copying the screen next to a 4K HDR film can hang the graphics driver.
  * https://developer.android.com/develop/background-work/services/aidl
  */
 public final class PlayerZoneService extends Service {
     interface Receiver { void frame(int[] colors); }
+    interface Direct { boolean submit(int[] colors); }
+    private volatile Direct direct;
+    private long opened, last;
     private static volatile Endpoint current;
 
     // Each route has its own lifetime. A pending frame cannot enter a later session.
@@ -57,12 +62,31 @@ public final class PlayerZoneService extends Service {
     }
 
     private final IPlayerZones.Stub input=new IPlayerZones.Stub() {
-        @Override public boolean ready() { return trusted() && current!=null; }
+        @Override public boolean ready() { return trusted() && (current!=null || direct!=null); }
         @Override public boolean submit(long capturedNs,int[] colors) {
+            if (!trusted()) return false;
+            if (direct!=null) return direct(capturedNs,colors);
             Endpoint target=current;
-            return target!=null && trusted() && target.offer(capturedNs,colors);
+            return target!=null && target.offer(capturedNs,colors);
         }
     };
 
-    @Override public IBinder onBind(Intent intent) { return input; }
+    private synchronized boolean direct(long stamp,int[] colors) {
+        Direct target=direct;
+        if (target==null || !ZoneSamples.valid(colors,stamp,opened,last,SystemClock.elapsedRealtimeNanos())) return false;
+        last=stamp;
+        return target.submit(colors);
+    }
+
+    @Override public IBinder onBind(Intent intent) {
+        opened=SystemClock.elapsedRealtimeNanos();
+        direct=Output.player(true);
+        return input;
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        direct=null;
+        Output.player(false);
+        return false;
+    }
 }
