@@ -17,6 +17,12 @@ public final class PlayerZoneService extends Service {
     private volatile Direct direct;
     private long opened, last;
     private static volatile Endpoint current;
+    private static PlayerZoneService bound;
+
+    // Main thread. A player can connect before the controller runs, for example after an update.
+    static void controllerReady() {
+        if (bound!=null) bound.direct=Output.player(true);
+    }
 
     // Each route has its own lifetime. A pending frame cannot enter a later session.
     static final class Endpoint implements AutoCloseable {
@@ -80,11 +86,13 @@ public final class PlayerZoneService extends Service {
 
     @Override public IBinder onBind(Intent intent) {
         opened=SystemClock.elapsedRealtimeNanos();
+        bound=this;
         direct=Output.player(true);
         return input;
     }
 
     @Override public boolean onUnbind(Intent intent) {
+        bound=null;
         direct=null;
         Output.player(false);
         return false;

@@ -6,7 +6,10 @@ final class RouteLease {
     static final int MAX_MS=6000, REMOTE_MS=1250, MAX_RTT=400;
     // Allow a 200 ms publication tick and time for the native priority clear and final packets.
     static final int DRAIN_MS=350;
-    private volatile long until;
+    // A film that sends its colors shows that this player is still in use. Silence on a slow
+    // network does not end its light for this long. A denial still does so at once.
+    static final int HOLD_MS=10000;
+    private volatile long until, heldUntil;
     private long localAfter, grantUntil, grantAfter=Long.MAX_VALUE;
 
     // The previous process may have granted a player interval immediately before a restart.
@@ -48,7 +51,10 @@ final class RouteLease {
         return grantUntil>now;
     }
 
-    synchronized void clear() { until=0; }
+    synchronized void clear() { until=heldUntil=0; }
+    // The connection failed, which says nothing about the selected input.
+    synchronized void lost() { until=0; }
+    boolean held(long now) { return heldUntil>now; }
     int left(long now) { return (int)Math.min(MAX_MS,Math.max(0L,until-now)); }
 
     // Slow route reads count against the lease too.
@@ -60,6 +66,7 @@ final class RouteLease {
             clear();
             return;
         }
+        heldUntil=sent+HOLD_MS;
         long deadline=sent+Math.min(remaining,REMOTE_MS);
         // A late positive reply cannot grant time. Respect a shorter deadline while keeping
         // the previous on-time authorization valid until its original expiry at the latest.

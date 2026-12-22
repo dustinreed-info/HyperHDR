@@ -68,6 +68,10 @@ final class Output {
                 (SystemClock.elapsedRealtime()>=edgeUntil || !edgesAllowed(sender))) endEdges(sender);
     }
 
+    static synchronized boolean filmLive() {
+        return edges instanceof PlayerInput && SystemClock.elapsedRealtime()<edgeUntil;
+    }
+
     private static boolean edgeLive() {
         if (edges!=null) expireEdges(edges);
         return edgeUntil!=0;

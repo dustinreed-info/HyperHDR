@@ -68,7 +68,8 @@ final class RouteLink implements AutoCloseable {
 
     // Call for every incoming frame as well as on the timer. Never accept a stale peer.
     boolean localAllowed() {
-        return !closed && awake && (tv ? lease.tvLocal(now()) : owner.sourceActive() && lease.left(now())>0);
+        return !closed && awake && (tv ? lease.tvLocal(now()) : owner.sourceActive() &&
+            (lease.left(now())>0 || (lease.held(now()) && Output.filmLive())));
     }
 
     boolean playerAllowed() { return !tv && localAllowed(); }
@@ -167,7 +168,7 @@ final class RouteLink implements AutoCloseable {
                     else if (awake && (owner.sourceActive() || setupUntil>now())) query(id);
                 } catch (Exception e) {
                     failure(tv?"server":"client",e);
-                    if (!tv) lease.clear();
+                    if (!tv) lease.lost();
                 }
                 if (!closed) Thread.sleep(750);
             }
@@ -252,7 +253,7 @@ final class RouteLink implements AutoCloseable {
                 }
                 Thread.sleep(RouteLease.pollDelay(start,now()));
             }
-        } finally { connection=null; lease.clear(); }
+        } finally { connection=null; lease.lost(); }
     }
 
     @Override public void close() {

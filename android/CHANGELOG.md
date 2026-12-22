@@ -1,5 +1,13 @@
 # R13 Android TV development notes
 
+## 18.0-dev42
+
+* A film that is already playing gets its lights back after this app restarts or is updated.
+
+## 18.0-dev40
+
+* The lights stay on during a film when the TV answers late. On a crowded Wi-Fi the confirmation of the HDMI input could miss its deadline, and the lights fell back to white or went dark. While a player sends film colors, up to 10 seconds of silence are now accepted. Another selected input still turns the lights off at once.
+
 ## 18.0-dev39
 
 * Screen sharing pauses by itself while a player on this device sends its own film colors, and continues afterwards. Reading the screen next to a 4K HDR film could freeze the picture.

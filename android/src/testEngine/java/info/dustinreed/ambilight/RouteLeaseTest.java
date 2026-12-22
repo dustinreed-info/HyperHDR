@@ -63,6 +63,25 @@ public class RouteLeaseTest {
         assertTrue(tv.tvLocal(8550));
     }
 
+    @Test public void aFilmSurvivesSilenceButNotADenial() {
+        RouteLease player=new RouteLease();
+        assertFalse(player.held(100));
+        player.received(1000,1040,1250);
+        player.lost();
+        assertEquals(0,player.left(1100));
+        assertTrue(player.held(10999));
+        assertFalse(player.held(11000));
+        // A late reply cannot grant time, but it still confirms the input.
+        player.received(12000,12900,1250);
+        assertEquals(0,player.left(12900));
+        assertTrue(player.held(21999));
+        player.received(13000,13040,0);
+        assertFalse(player.held(13041));
+        player.received(14000,14040,1250);
+        player.clear(); // standby or a new session
+        assertFalse(player.held(14041));
+    }
+
     @Test public void setupAndRestartAreNotPlayerRequests() {
         RouteLease tv=new RouteLease();
         tv.restartTv(500);

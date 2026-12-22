@@ -121,6 +121,7 @@ public final class Controller extends Service {
             sony=null;
         }
         if (paired && link==null) startLink(false);
+        if (player==null && edge==null) PlayerZoneService.controllerReady();
         if (useSony && sony==null) sony=new SonySource(this);
         if (automatic && edge==null) {
             EdgeProtocol input=EdgeSettings.read(this);
@@ -133,7 +134,8 @@ public final class Controller extends Service {
         }
         status();
         ResultReceiver check=intent==null?null:intent.getParcelableExtra("check");
-        if (check!=null) check.send(sourceActive() ? 1 : 0,null);
+        // A film sends its own colors, but everything else still needs sharing.
+        if (check!=null) check.send(Capture.active || edge!=null ? 1 : 0,null);
         return automatic ? START_STICKY : START_NOT_STICKY;
     }
 
