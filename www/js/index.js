@@ -60,9 +60,10 @@ $(document).ready(function () {
 		updateHyperhdrInstanceListing();
 
 		if (!instNameInit) {
-			window.currentHyperHdrInstanceName = getInstanceNameByIndex(0);
+			window.currentHyperHdrInstanceName = getInstanceNameByIndex(window.currentHyperHdrInstance);
 			instNameInit = true;
 		}
+		openPreferredInstance();
 
 		// disable for now
 		if (false && window.suppressMissingLutWarningPerSession !== true &&
@@ -368,8 +369,8 @@ $(document).ready(function () {
 		}
 
 		if (!isInData) {
-			//Delete Storage information about the last used but now stopped instance
-			if (getStorage('lastSelectedInstance', false))
+			// Forget the last used instance only if it was deleted
+			if (getStorage('lastSelectedInstance', false) && !instanceExists(getStorage('lastSelectedInstance', false)))
 				removeStorage('lastSelectedInstance', false)
 
 			currentHyperHdrInstance = 0;
@@ -379,6 +380,8 @@ $(document).ready(function () {
 			setTimeout(requestTokenInfo, 200)
 			setTimeout(loadContent, 300, undefined, true)
 		}
+		else
+			openPreferredInstance();
 
 		// update listing for button
 		updateHyperhdrInstanceListing();

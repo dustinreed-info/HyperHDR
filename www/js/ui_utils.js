@@ -41,6 +41,33 @@ function getHashtag()
 	}
 }
 
+// After a restart the chosen instance is listed before it runs. Only forget the
+// choice when the instance is gone.
+function instanceExists(inst)
+{
+	return Object.values(window.serverInfo.instance || {}).some(entry => entry.instance == inst);
+}
+
+// Return to the chosen instance once it runs. Without a choice, leave an instance
+// whose LED output is off for the first one that may drive lights.
+var defaultInstanceChecked = false;
+function openPreferredInstance()
+{
+	const running = Object.values(window.serverInfo.instance || {}).filter(entry => entry.running).map(entry => entry.instance);
+	const chosen = getStorage('lastSelectedInstance', false);
+	if (chosen != null)
+	{
+		if (chosen != window.currentHyperHdrInstance && running.some(inst => inst == chosen))
+			instanceSwitch(Number(chosen));
+		return;
+	}
+	const output = (window.serverInfo.components || []).find(entry => entry.name == "LEDDEVICE");
+	const other = running.find(inst => inst != window.currentHyperHdrInstance);
+	if (defaultInstanceChecked || !output || other === undefined) return;
+	defaultInstanceChecked = true;
+	if (!output.enabled) instanceSwitch(other);
+}
+
 function loadContent(event, forceRefresh)
 {
 	var tag;
@@ -56,7 +83,7 @@ function loadContent(event, forceRefresh)
 			instanceSwitch(lastSelectedInstance);
 			return;
 		}
-		else
+		else if (!instanceExists(lastSelectedInstance))
 			removeStorage('lastSelectedInstance', false);
 
 	if(typeof event != "undefined")
