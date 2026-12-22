@@ -367,9 +367,12 @@ class TreeTests(unittest.TestCase):
         stop.set()
         for t in threads:
             t.join()
-        longest = max(b-a for a, b in zip(valid, valid[1:]))
-        print(f'longest pause {longest:.2f} s, {len(valid)//2} frames accepted', file=sys.stderr)
-        self.assertLess(longest, 2)
+        pauses = [(a-valid[0], b-a) for a, b in zip(valid, valid[1:]) if b-a > .4]
+        print('pauses', [f'{length:.2f} s at {at:.0f} s' for at, length in pauses], file=sys.stderr)
+        # The driver checks its login every 2.5 s until the first takeover and
+        # twice a second after it.
+        self.assertLess(max(length for at, length in pauses if at < 10), 3.5)
+        self.assertLess(max(length for at, length in pauses if at >= 10), 1.8)
         self.assertEqual(self.server.transitions, ['rt', 'off'])
 
     def test_busy_tree_unchanged(self):

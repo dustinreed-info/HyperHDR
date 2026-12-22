@@ -7,7 +7,7 @@
 * The web page opens on the lights you used last, or on the first with its LED output on.
 
 ## 18.0-dev35
-* The Twinkly tree recovers in about a second when another client, such as a home automation poll, takes over its login. Before, a second takeover within 8 seconds paused the picture.
+* The Twinkly tree recovers faster when another client, such as a home automation poll, takes over its login. The first takeover can pause the picture for up to 3 seconds, later ones for about a second. Before, a second takeover within 8 seconds paused the picture.
 * Tree colors are deeper at the same brightness.
 
 ## 18.0-dev34
