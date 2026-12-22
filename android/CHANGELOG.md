@@ -1,5 +1,11 @@
 # R13 Android TV development notes
 
+## 18.0-dev36
+
+* New option to match mixed colors to the white LEDs. Gray no longer turns blue as it gets darker. It is off until the white LED color is set.
+* A slow instance skips old pictures instead of storing them. Before, several open previews could fill the memory and block the web page.
+* The web page opens on the lights you used last, or on the first with its LED output on.
+
 ## 18.0-dev35
 * The Twinkly tree recovers in about a second when another client, such as a home automation poll, takes over its login. Before, a second takeover within 8 seconds paused the picture.
 * Tree colors are deeper at the same brightness.
