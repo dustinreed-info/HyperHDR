@@ -51,6 +51,7 @@ private:
 
 	QString _path, _source = "base";
 	QJsonObject _defaults, _saved, _undo, _trial;
+	bool _balance = false;
 	std::mutex _mutex;
 	Controls _pending, _device;
 	Snapshot _sample;
