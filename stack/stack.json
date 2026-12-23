@@ -1,11 +1,11 @@
 {
-  "release": "R19.1",
-  "tag": "fork-bundle-20261222-r19.1",
-  "previous": "fork-bundle-20261222-r19",
+  "release": "R20",
+  "tag": "fork-bundle-20261223-r20",
+  "previous": "fork-bundle-20261222-r19.1",
   "date": [
     2026,
     12,
-    22
+    23
   ],
   "branch": "ambilight/main",
   "sources": {
@@ -36,21 +36,21 @@
     }
   },
   "versions": {
-    "wled": 2612212,
-    "ambilight-android": 18042,
-    "jellyfin-androidtv": 200312
+    "wled": 2612231,
+    "ambilight-android": 18043,
+    "jellyfin-androidtv": 200313
   },
   "files": {
     "hyperhdr": "1cf3bab1255b49d044225bc13e30c551c5376074f83656f65bebd5eefa8e3a34",
     "hyperion-webos": "180774d35c113bd3994247ede53417ea88213c1e671ea69e7f2e31820196bc03",
     "libhalgal_backend.so": "3337617555509483f88ef04939e27762e27fe002e8aa407a9c126ec0dec8472a",
     "libvtcapture_backend.so": "c6a185192242eee6d5a94b2a8bfcd4a78afdf54298f4e557f38104afb61502d2",
-    "PicCap-frontend-r17.zip": "16e636b95387a7421ccd1631e5cfb6f7cb5b796445612ba3bd8da668e8b827e6",
+    "PicCap-frontend-r20.zip": "16e636b95387a7421ccd1631e5cfb6f7cb5b796445612ba3bd8da668e8b827e6",
     "WLED_17.0.0-devV5_ESP32.bin": "15ed657ebb0389710c146884588d51097513c1aad0f07f26a73f77cb9945da03",
     "WLED_17.0.0-devV5_ESP8266.bin": "9d8205a8fce23a299ed5bf3fcb0bd642a079f40f079f29b96bb8a925d4fbc4ea",
     "WLED_17.0.0-devV5_ESP8266.bin.gz": "8d5d8453a450a927bf1b220ae09280b05ccf4c89e367ce95269a620be0c0ad59",
-    "Ambilight-R19-Android-dev42.apk": "31a6db0e30f106b6fabe9276d7dee6ae25b9581be3cb8a9b92bbb9e6028a4bfb",
-    "Jellyfin-R19.1-AndroidTV-0.20.3-tv.12.apk": "90cacf66ce290d04d4601f67d9076afa929af80ee2844dcbca685ecd3a935e9c"
+    "Ambilight-R20-Android-dev43.apk": "31a6db0e30f106b6fabe9276d7dee6ae25b9581be3cb8a9b92bbb9e6028a4bfb",
+    "Jellyfin-R20-AndroidTV-0.20.3-tv.13.apk": "90cacf66ce290d04d4601f67d9076afa929af80ee2844dcbca685ecd3a935e9c"
   },
   "programs": [
     "hyperhdr",
@@ -63,7 +63,7 @@
     "hyperion-webos",
     "libhalgal_backend.so",
     "libvtcapture_backend.so",
-    "PicCap-frontend-r17.zip",
+    "PicCap-frontend-r20.zip",
     "WLED_17.0.0-devV5_ESP32.bin",
     "WLED_17.0.0-devV5_ESP8266.bin",
     "WLED_17.0.0-devV5_ESP8266.bin.gz",
@@ -95,8 +95,8 @@
       "WLED.md",
       "manifest.json",
       "hyperhdr",
-      "Ambilight-R19-Android-dev42.apk",
-      "Ambilight-R19-source.zip",
+      "Ambilight-R20-Android-dev43.apk",
+      "Ambilight-R20-source.zip",
       "Ambilight-Android-notices.zip",
       "LICENSE-HyperHDR.txt",
       "LICENSE-ThirdParty.txt"
@@ -119,13 +119,13 @@
       "LICENSE-Capture.txt"
     ],
     "piccap": [
-      "PicCap-frontend-r17.zip",
+      "PicCap-frontend-r20.zip",
       "README.md",
       "manifest.json",
       "LICENSE-PicCap.txt"
     ],
     "jellyfin-androidtv": [
-      "Jellyfin-R19.1-AndroidTV-0.20.3-tv.12.apk",
+      "Jellyfin-R20-AndroidTV-0.20.3-tv.13.apk",
       "README.md",
       "manifest.json",
       "LICENSE-Jellyfin.txt"

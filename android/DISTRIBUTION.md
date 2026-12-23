@@ -1,6 +1,6 @@
 # Ambilight for Android TV: source and notices
 
-The [R19 release](https://github.com/dustinreed-info/HyperHDR/releases/tag/fork-bundle-20261222-r19) contains the application, SHA256SUMS, a source archive with Git submodules and a notices archive. GitHub's automatic source downloads omit submodule contents. Use **Ambilight-R19-source.zip** or clone the tag recursively. The matching Qt Base source has not changed and stays with the [dev32 release](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev32).
+The [R20 release](https://github.com/dustinreed-info/HyperHDR/releases/tag/fork-bundle-20261223-r20) contains the application, SHA256SUMS, a source archive with Git submodules and a notices archive. GitHub's automatic source downloads omit submodule contents. Use **Ambilight-R20-source.zip** or clone the tag recursively. The matching Qt Base source has not changed and stays with the [dev32 release](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev32).
 
 ## Components
 
