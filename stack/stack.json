@@ -11,27 +11,27 @@
   "sources": {
     "HyperHDR": {
       "repository": "dustinreed-info/HyperHDR",
-      "commit": "ff06a3379d71965987a208f3435a42a0fc597d21",
+      "commit": "fa99d1452ee4613bf709ce370255d202d0ae10b1",
       "upstream": "upstream/master"
     },
     "WLED": {
       "repository": "dustinreed-info/WLED",
-      "commit": "d785d5a61ca57bb3c414d9d928c096e02fddf475",
+      "commit": "e74238de40df529ad9c6e634322e41975b95a701",
       "upstream": "upstream/main"
     },
     "hyperion-webos": {
       "repository": "dustinreed-info/hyperion-webos",
-      "commit": "eae97934f80f4820490b051110206adf81f44f8e",
+      "commit": "fd54ef5974ee391b4e93d0e3f35e470362cddd3f",
       "upstream": "origin/main"
     },
     "piccap": {
       "repository": "dustinreed-info/piccap",
-      "commit": "f19a55f867be3baa4cab960f2a7f5d0d4cee4e53",
+      "commit": "d8f63bbc58766979372c03b1df83c68f37a3327e",
       "upstream": "upstream/main"
     },
     "jellyfin-androidtv": {
       "repository": "dustinreed-info/jellyfin-androidtv",
-      "commit": "f2834c2eb420d219617143ef2498d95957d0efae",
+      "commit": "71047f9181b1dc0dc3b8a91275d99a2d73dbd71c",
       "upstream": "upstream/master"
     }
   },
@@ -41,16 +41,16 @@
     "jellyfin-androidtv": 200313
   },
   "files": {
-    "hyperhdr": "1cf3bab1255b49d044225bc13e30c551c5376074f83656f65bebd5eefa8e3a34",
-    "hyperion-webos": "180774d35c113bd3994247ede53417ea88213c1e671ea69e7f2e31820196bc03",
+    "hyperhdr": "c6966e2dbde8551fcd37b9eda72b6f3c524b753c4355d6c9aa4eb757ebe9f916",
+    "hyperion-webos": "92889467f55c0451dd90937dace955f22ba5f523c3eb10aa08223f192fe2816b",
     "libhalgal_backend.so": "3337617555509483f88ef04939e27762e27fe002e8aa407a9c126ec0dec8472a",
-    "libvtcapture_backend.so": "c6a185192242eee6d5a94b2a8bfcd4a78afdf54298f4e557f38104afb61502d2",
-    "PicCap-frontend-r20.zip": "16e636b95387a7421ccd1631e5cfb6f7cb5b796445612ba3bd8da668e8b827e6",
-    "WLED_17.0.0-devV5_ESP32.bin": "15ed657ebb0389710c146884588d51097513c1aad0f07f26a73f77cb9945da03",
-    "WLED_17.0.0-devV5_ESP8266.bin": "9d8205a8fce23a299ed5bf3fcb0bd642a079f40f079f29b96bb8a925d4fbc4ea",
-    "WLED_17.0.0-devV5_ESP8266.bin.gz": "8d5d8453a450a927bf1b220ae09280b05ccf4c89e367ce95269a620be0c0ad59",
-    "Ambilight-R20-Android-dev43.apk": "31a6db0e30f106b6fabe9276d7dee6ae25b9581be3cb8a9b92bbb9e6028a4bfb",
-    "Jellyfin-R20-AndroidTV-0.20.3-tv.13.apk": "90cacf66ce290d04d4601f67d9076afa929af80ee2844dcbca685ecd3a935e9c"
+    "libvtcapture_backend.so": "e9025a8bc8de53de962231d4c7bf5012ab6d79ccfc3a3b2ec7405d2b74a9bc4a",
+    "PicCap-frontend-r20.zip": "0c2d44dad839e3737d6125a44f85347525ada57291fd09552105218addcb3924",
+    "WLED_17.0.0-devV5_ESP32.bin": "015a873e3e67b9e763c67adaca561337a89bdb38085166d39a197a1bbfe979f6",
+    "WLED_17.0.0-devV5_ESP8266.bin": "8628e74d62775f73a7589dadc8a22198edbb189c90978263b267ed16f1390f67",
+    "WLED_17.0.0-devV5_ESP8266.bin.gz": "7006402b722c5f3153c631c93cf47352f528ffdd9c9c005d676a55673a43ef20",
+    "Ambilight-R20-Android-dev43.apk": "168eb2ee89f7e9e63b2f6f87f5cec2a5a429759e0c8dc9d71e123008dfc55019",
+    "Jellyfin-R20-AndroidTV-0.20.3-tv.13.apk": "f1f671127cd61865842bba148a39c999cb7b731c5b20f907efb3a43c6d6362d6"
   },
   "programs": [
     "hyperhdr",
