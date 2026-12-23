@@ -58,6 +58,10 @@ FlatBuffersServerConnection::FlatBuffersServerConnection(QTcpSocket* socket, QLo
 	, _incomingSize(0)
 	, _incomingIndex(0)
 {
+	// Otherwise the server keeps every closed socket until it is destroyed itself.
+	if (_socket != nullptr) _socket->setParent(this);
+	if (_domain != nullptr) _domain->setParent(this);
+
 	if (!initParserLibrary() || _builder == nullptr)
 	{
 		_error = "Could not initialize Flatbuffers parser";

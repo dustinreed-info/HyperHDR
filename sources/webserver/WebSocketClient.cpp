@@ -391,11 +391,15 @@ void WebSocketClient::sendClose(int status, QString reason)
 
 qint64 WebSocketClient::sendMessage(const QJsonObject& obj)
 {
-	QJsonDocument writer(obj);
-	QByteArray data = writer.toJson(QJsonDocument::Compact) + "\n";
-
 	if (!_socket || (_socket->state() != QAbstractSocket::ConnectedState))
 		return 0;
+
+	// A viewer that sleeps or lost its Wi-Fi keeps the connection open for minutes. Drop its live updates instead of storing them.
+	if (_socket->bytesToWrite() > 256 * 1024 && obj["command"].toString().endsWith("-ledstream-update"))
+		return 0;
+
+	QJsonDocument writer(obj);
+	QByteArray data = writer.toJson(QJsonDocument::Compact) + "\n";
 
 	qint64 payloadWritten = 0;
 	quint32 payloadSize = data.size();

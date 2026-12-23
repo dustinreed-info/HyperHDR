@@ -47,13 +47,17 @@ void JsonClientConnection::readRequest()
 
 qint64 JsonClientConnection::sendMessage(QJsonObject message)
 {
+	if (!_socket || (_socket->state() != QAbstractSocket::ConnectedState))
+		return 0;
+
+	// A viewer that sleeps or lost its Wi-Fi keeps the connection open for minutes. Drop its live updates instead of storing them.
+	if (_socket->bytesToWrite() > 256 * 1024 && message["command"].toString().endsWith("-ledstream-update"))
+		return 0;
+
 	QJsonDocument writer(message);
 	QByteArray data = writer.toJson(QJsonDocument::Compact) + "\n";
 
-	if (!_socket || (_socket->state() != QAbstractSocket::ConnectedState))
-		return 0;
-	else
-		return _socket->write(data.data(), data.size());
+	return _socket->write(data.data(), data.size());
 }
 
 void JsonClientConnection::disconnected()

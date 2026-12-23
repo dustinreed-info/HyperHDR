@@ -1,5 +1,13 @@
 # R13 Android TV development notes
 
+## 18.0-dev43
+
+* Includes the latest changes from the original HyperHDR project.
+* A phone or browser that sleeps with the live preview open no longer makes the app store more and more unsent colors.
+* A new color table saved under the same name is loaded without a restart.
+* Closed connections from film players are released at once.
+* Changing the smoothing settings while the lights are running is safe.
+
 ## 18.0-dev42
 
 * A film that is already playing gets its lights back after this app restarts or is updated.

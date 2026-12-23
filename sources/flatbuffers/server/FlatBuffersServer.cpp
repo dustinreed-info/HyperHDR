@@ -16,6 +16,7 @@
 #include <QTcpSocket>
 #include <QFile>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QFileInfo>
 
 #define LUT_FILE_SIZE 50331648
@@ -285,16 +286,6 @@ QString FlatBuffersServer::GetSharedLut()
 
 void FlatBuffersServer::loadLutFile()
 {
-	if (_lutBufferInit && _loadedLutValid
-		&& _loadedUserLutFile == _userLutFile
-		&& _loadedLutPixelFormat == _currentLutPixelFormat
-		&& _loadedLutHdrMode == _hdrToneMappingEnabled)
-	{
-		Debug(_log, "Skipping redundant LUT reload (already loaded: '{:s}', format: {:s}, hdr: {:d})",
-			(_loadedUserLutFile), (pixelFormatToString(_loadedLutPixelFormat)), _loadedLutHdrMode);
-		return;
-	}
-
 	QString fileName1 = QString("%1%2").arg(_configurationPath).arg("/flat_lut_lin_tables.3d");
 	QString fileName2 = QString("%1%2").arg(_configurationPath).arg("/lut_lin_tables.3d");
 	QString fileName3 = QString("%1%2").arg(GetSharedLut()).arg("/lut_lin_tables.3d");
@@ -319,6 +310,26 @@ void FlatBuffersServer::loadLutFile()
 		Debug(_log, "Adding user LUT file for searching: {:s}", (userFile));
 	}
 
+	// A new table can be installed under the same name.
+	QString stamp;
+	for (const QString& file : files)
+	{
+		const QFileInfo info(file);
+		if (info.exists())
+			stamp += QString("%1|%2|%3;").arg(file).arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
+	}
+
+	if (_lutBufferInit && _loadedLutValid
+		&& _loadedUserLutFile == _userLutFile
+		&& _loadedLutPixelFormat == _currentLutPixelFormat
+		&& _loadedLutHdrMode == _hdrToneMappingEnabled
+		&& _loadedLutStamp == stamp)
+	{
+		Debug(_log, "Skipping redundant LUT reload (already loaded: '{:s}', format: {:s}, hdr: {:d})",
+			(_loadedUserLutFile), (pixelFormatToString(_loadedLutPixelFormat)), _loadedLutHdrMode);
+		return;
+	}
+
 	LutLoader::loadLutFile(_log, _currentLutPixelFormat, files);
 	if (_lutBufferInit)
 	{
@@ -326,6 +337,7 @@ void FlatBuffersServer::loadLutFile()
 		_loadedUserLutFile = _userLutFile;
 		_loadedLutPixelFormat = _currentLutPixelFormat;
 		_loadedLutHdrMode = _hdrToneMappingEnabled;
+		_loadedLutStamp = stamp;
 	}
 	else
 	{

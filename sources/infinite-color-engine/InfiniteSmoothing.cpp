@@ -190,7 +190,7 @@ void InfiniteSmoothing::handleSignalInstanceSettingsChanged(settings::type type,
 		_continuousOutput = obj["continuousOutput"].toBool(true);
 		_antiFlickeringFilter = obj["antiFlickeringFilter"].toBool(true);
 
-		_configurations[SMOOTHING_USER_CONFIG] = std::make_unique<SmoothingConfig>(
+		auto userConfig = std::make_unique<SmoothingConfig>(
 			SmoothingConfig{
 			.pause = false,
 			.settlingTime = static_cast<int64_t>(obj["time_ms"].toInt(DEFAUL_SETTLINGTIME)),
@@ -205,6 +205,12 @@ void InfiniteSmoothing::handleSignalInstanceSettingsChanged(settings::type type,
 			.motionResponse = static_cast<float>(obj["motionResponse"].toDouble(0.5))
 			}
 		);
+
+		{
+			// The LED thread may be reading the old one.
+			QMutexLocker locker(&_dataSynchro);
+			_configurations[SMOOTHING_USER_CONFIG].swap(userConfig);
+		}
 
 		const auto& cfg = _configurations[SMOOTHING_USER_CONFIG];
 		Info(_log, "Updating user config ({:d}) => type: {:s}, pause: {:s}, settlingTime: {:d}ms, interval: {:d}ms ({:d}Hz)"

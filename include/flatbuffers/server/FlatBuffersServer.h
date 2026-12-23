@@ -85,4 +85,5 @@ private:
 	QString		_loadedUserLutFile;
 	PixelFormat	_loadedLutPixelFormat = PixelFormat::NO_CHANGE;
 	int			_loadedLutHdrMode = -1;
+	QString		_loadedLutStamp;
 };
