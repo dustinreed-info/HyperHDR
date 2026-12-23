@@ -1,17 +1,24 @@
-# Ambilight R19
+# Ambilight R19.1
 
-One set of matching versions for the whole chain: player, lights app, TV engine, capture and LED controllers. The sources are the `ambilight/main` branch of five repositories, all tagged `fork-bundle-20261222-r19`. [manifest.json](manifest.json) lists the exact commits and checksums.
+One set of matching versions for the whole chain: player, lights app, TV engine, capture and LED controllers. The sources are the `ambilight/main` branch of five repositories, all tagged `fork-bundle-20261222-r19.1`. [manifest.json](manifest.json) lists the exact commits and checksums.
 
 | Part | Version | File | For |
 | --- | --- | --- | --- |
-| [HyperHDR](https://github.com/dustinreed-info/HyperHDR/tree/fork-bundle-20261222-r19) | R19 | `hyperhdr` | LG webOS, ARMv7 |
-| [Capture service](https://github.com/dustinreed-info/hyperion-webos/tree/fork-bundle-20261222-r19) | R19 | `hyperion-webos`, `libvtcapture_backend.so`, `libhalgal_backend.so` | LG webOS, ARMv7 |
-| [PicCap page](https://github.com/dustinreed-info/piccap/tree/fork-bundle-20261222-r19) | 0.5.3 | `PicCap-frontend-r17.zip` | LG webOS |
-| [WLED](https://github.com/dustinreed-info/WLED/tree/fork-bundle-20261222-r19) | build 2612212 | `WLED_17.0.0-devV5_*` | classic 4 MB ESP32, NodeMCU ESP8266 |
-| [Ambilight for Android TV](https://github.com/dustinreed-info/HyperHDR/tree/fork-bundle-20261222-r19/android) | 18.0-dev42 | `Ambilight-R19-Android-dev42.apk` | Android TV 9 or later |
-| [Jellyfin for Android TV](https://github.com/dustinreed-info/jellyfin-androidtv/tree/fork-bundle-20261222-r19) | 0.20.3-tv.11 | `Jellyfin-R19-AndroidTV-0.20.3-tv.11.apk` | Android TV and Fire TV 7 or later |
+| [HyperHDR](https://github.com/dustinreed-info/HyperHDR/tree/fork-bundle-20261222-r19.1) | R19 | `hyperhdr` | LG webOS, ARMv7 |
+| [Capture service](https://github.com/dustinreed-info/hyperion-webos/tree/fork-bundle-20261222-r19.1) | R19 | `hyperion-webos`, `libvtcapture_backend.so`, `libhalgal_backend.so` | LG webOS, ARMv7 |
+| [PicCap page](https://github.com/dustinreed-info/piccap/tree/fork-bundle-20261222-r19.1) | 0.5.3 | `PicCap-frontend-r17.zip` | LG webOS |
+| [WLED](https://github.com/dustinreed-info/WLED/tree/fork-bundle-20261222-r19.1) | build 2612212 | `WLED_17.0.0-devV5_*` | classic 4 MB ESP32, NodeMCU ESP8266 |
+| [Ambilight for Android TV](https://github.com/dustinreed-info/HyperHDR/tree/fork-bundle-20261222-r19.1/android) | 18.0-dev42 | `Ambilight-R19-Android-dev42.apk` | Android TV 9 or later |
+| [Jellyfin for Android TV](https://github.com/dustinreed-info/jellyfin-androidtv/tree/fork-bundle-20261222-r19.1) | 0.20.3-tv.12 | `Jellyfin-R19.1-AndroidTV-0.20.3-tv.12.apk` | Android TV and Fire TV 7 or later |
 
 The two Android apps are separate downloads. The zip holds everything else.
+
+## What is new in R19.1
+
+Only the Jellyfin app changed. If you have R19, this is the only file to update.
+
+* An episode without a picture of its own shows artwork of its series in Continue watching, Next up and other lists, and on its detail page. Before, it showed a TV symbol or nothing.
+* New launcher picture for debug builds: a TV with light around it.
 
 ## What is new since R18
 
@@ -42,7 +49,7 @@ The two Android apps are separate downloads. The zip holds everything else.
 
 * Sends film colors to the Ambilight app. HDR films light the lamps as brightly as ordinary ones.
 * Subtitle and playback fixes on top of the current original version.
-* Debug builds have an orange picture in the launcher, so they are easy to tell from the regular app.
+* Debug builds have their own picture in the launcher, so they are easy to tell from the regular app.
 
 ## Install
 
@@ -58,9 +65,9 @@ The color table for the LG C1 has not changed and stays with [R18](https://githu
 
 ## Checks and limits
 
-* HyperHDR: 15 test programs for color, delivery and timing, and 32 tests for the Twinkly tree. Android app: 63 engine and 27 probe tests. Jellyfin: 171. WLED: 19. Capture service: 5 host suites plus overlay transparency and frame transport.
+* HyperHDR: 15 test programs for color, delivery and timing, and 32 tests for the Twinkly tree. Android app: 63 engine and 27 probe tests. Jellyfin: 177. WLED: 19. Capture service: 5 host suites plus overlay transparency and frame transport.
 * WLED 2612212 runs on eight ESP32 controllers. The ESP8266 file has not been tried on hardware.
-* Ambilight dev42 runs on an onn 4K and a BRAVIA, Jellyfin tv.11 on an onn 4K and a Fire TV Stick.
+* Ambilight dev42 runs on an onn 4K and a BRAVIA, Jellyfin tv.12 on an onn 4K and a Fire TV Stick.
 * The `hyperhdr` file for webOS runs on an LG C1: picture back on the strip within seconds, settings unchanged, steady memory at about 70 MB. Long-term use and other LG models have not been tested. Keep the old file at hand.
 * The Ambilight app uses a development certificate and can be debugged. Keep it on a trusted network.
 

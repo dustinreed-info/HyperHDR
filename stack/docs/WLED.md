@@ -1,6 +1,6 @@
 # WLED 2612212
 
-For SK6812 RGBW and WS2805 strips. [Source](https://github.com/dustinreed-info/WLED/tree/fork-bundle-20261222-r19)
+For SK6812 RGBW and WS2805 strips. [Source](https://github.com/dustinreed-info/WLED/tree/fork-bundle-20261222-r19.1)
 
 1. Confirm the board: classic ESP32 with 4 MB, or NodeMCU ESP8266. The files do not fit an ESP32-S2, S3 or C3.
 2. Save settings and presets under Config > Security & Updates.

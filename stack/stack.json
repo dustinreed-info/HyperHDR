@@ -1,7 +1,7 @@
 {
-  "release": "R19",
-  "tag": "fork-bundle-20261222-r19",
-  "previous": "fork-bundle-20261217-r18",
+  "release": "R19.1",
+  "tag": "fork-bundle-20261222-r19.1",
+  "previous": "fork-bundle-20261222-r19",
   "date": [
     2026,
     12,
@@ -31,14 +31,14 @@
     },
     "jellyfin-androidtv": {
       "repository": "dustinreed-info/jellyfin-androidtv",
-      "commit": "18e536275b6be94f65c3d1a33d71fc0f01ef317c",
+      "commit": "f2834c2eb420d219617143ef2498d95957d0efae",
       "upstream": "upstream/master"
     }
   },
   "versions": {
     "wled": 2612212,
     "ambilight-android": 18042,
-    "jellyfin-androidtv": 200311
+    "jellyfin-androidtv": 200312
   },
   "files": {
     "hyperhdr": "1cf3bab1255b49d044225bc13e30c551c5376074f83656f65bebd5eefa8e3a34",
@@ -50,7 +50,7 @@
     "WLED_17.0.0-devV5_ESP8266.bin": "9d8205a8fce23a299ed5bf3fcb0bd642a079f40f079f29b96bb8a925d4fbc4ea",
     "WLED_17.0.0-devV5_ESP8266.bin.gz": "8d5d8453a450a927bf1b220ae09280b05ccf4c89e367ce95269a620be0c0ad59",
     "Ambilight-R19-Android-dev42.apk": "31a6db0e30f106b6fabe9276d7dee6ae25b9581be3cb8a9b92bbb9e6028a4bfb",
-    "Jellyfin-R19-AndroidTV-0.20.3-tv.11.apk": "b23aac81ba68e4e2e6b25cd27352b3bfaa2aad160010fcc7df95cd8451e1a7b7"
+    "Jellyfin-R19.1-AndroidTV-0.20.3-tv.12.apk": "90cacf66ce290d04d4601f67d9076afa929af80ee2844dcbca685ecd3a935e9c"
   },
   "programs": [
     "hyperhdr",
@@ -125,7 +125,7 @@
       "LICENSE-PicCap.txt"
     ],
     "jellyfin-androidtv": [
-      "Jellyfin-R19-AndroidTV-0.20.3-tv.11.apk",
+      "Jellyfin-R19.1-AndroidTV-0.20.3-tv.12.apk",
       "README.md",
       "manifest.json",
       "LICENSE-Jellyfin.txt"
