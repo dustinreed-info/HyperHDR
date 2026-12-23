@@ -1,6 +1,6 @@
-# Android TV dev32 source and notices
+# Ambilight for Android TV: source and notices
 
-The [dev32 prerelease](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev32) contains the full application, the optional offline probe, SHA256SUMS, a source archive with Git submodules, the matching Qt Base source and a notices archive. GitHub's automatic source downloads omit submodule contents. Use **Ambilight-R17-Android-dev32-source.zip** or clone the tag recursively.
+The [R19 release](https://github.com/dustinreed-info/HyperHDR/releases/tag/fork-bundle-20261222-r19) contains the application, SHA256SUMS, a source archive with Git submodules and a notices archive. GitHub's automatic source downloads omit submodule contents. Use **Ambilight-R19-source.zip** or clone the tag recursively. The matching Qt Base source has not changed and stays with the [dev32 release](https://github.com/dustinreed-info/HyperHDR/releases/tag/android-tv-dev32).
 
 ## Components
 
@@ -18,4 +18,4 @@ You may modify and replace Qt and reverse engineer the application to debug thos
 2. From `android/`, run `gradle clean`, then `./build-native.sh` and `gradle assembleEngineDebug` with the selected ABIs. Use `ABIS="armeabi-v7a arm64-v8a x86_64"` for all three kits. The [staging script](stage-native.sh) copies the shared libraries and jars from those kits before Gradle packages the application.
 3. Install your locally signed APK on a clean test device following the [installation guide](README.md#install-and-try). Android requires a compatible signing certificate for an in-place update. Export your existing configuration before removing any installation. Uninstalling erases local app data.
 
-Both published APKs use a development certificate and are debuggable. Keep them on a trusted network. No private signing key or live controller configuration is required to rebuild the software.
+The published APK uses a development certificate and is debuggable. Keep it on a trusted network. No private signing key or live controller configuration is required to rebuild the software.
