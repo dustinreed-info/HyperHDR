@@ -61,7 +61,7 @@ The color table for the LG C1 has not changed and stays with [R18](https://githu
 * HyperHDR: 15 test programs for color, delivery and timing, and 32 tests for the Twinkly tree. Android app: 63 engine and 27 probe tests. Jellyfin: 171. WLED: 19. Capture service: 5 host suites plus overlay transparency and frame transport.
 * WLED 2612212 runs on eight ESP32 controllers. The ESP8266 file has not been tried on hardware.
 * Ambilight dev42 runs on an onn 4K and a BRAVIA, Jellyfin tv.11 on an onn 4K and a Fire TV Stick.
-* **The `hyperhdr` file for webOS has been built and tested on a PC, but not yet run on a TV.** Keep the old file at hand.
+* The `hyperhdr` file for webOS runs on an LG C1: picture back on the strip within seconds, settings unchanged, steady memory at about 70 MB. Long-term use and other LG models have not been tested. Keep the old file at hand.
 * The Ambilight app uses a development certificate and can be debugged. Keep it on a trusted network.
 
 ## Go back
