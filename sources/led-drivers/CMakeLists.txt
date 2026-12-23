@@ -76,6 +76,7 @@ target_link_libraries(led-drivers
 	Qt${Qt_VERSION}::Core
 	Qt${Qt_VERSION}::Network
 	linalg
+	${CMAKE_DL_LIBS}
 )
 
 IF ( HAVE_SERIAL_LED )
