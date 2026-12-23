@@ -82,7 +82,7 @@ void LedDeviceWrapper::createLedDevice(QJsonObject config, int smoothingInterval
 	#endif
 	);
 
-	// Connect first so a fast worker cannot emit started before the readiness handler exists.
+	// Connect before starting so the worker cannot emit started before the promise handler is installed.
 	thread->start();
 	threadReadyPromisePtr->get_future().get();
 }

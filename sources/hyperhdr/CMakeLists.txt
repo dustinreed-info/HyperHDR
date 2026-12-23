@@ -54,6 +54,10 @@ target_link_libraries(hyperhdr
 	${APPKIT_FRAMEWORK}
 )
 
+if((ENABLE_POWER_MANAGEMENT OR ENABLE_SYSTRAY) AND UNIX AND NOT APPLE)
+	target_link_libraries(hyperhdr micro-dbus)
+endif()
+
 if (WIN32 OR APPLE)
 	target_link_libraries(hyperhdr systray-widget)
 elseif(NOT ANDROID)
@@ -155,9 +159,9 @@ if (APPLE) # macOS
 elseif (NOT WIN32 AND NOT ANDROID) # Linux
 
 	if(ENABLE_DEPENDENCY_PACKAGING)
-		set(rpath_libs_dir "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr:$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr/external:$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr/external/plugins")
+		set(rpath_libs_dir "$ORIGIN/${LIBDIR_FROM_BINDIR}/hyperhdr:$ORIGIN/${LIBDIR_FROM_BINDIR}/hyperhdr/external:$ORIGIN/${LIBDIR_FROM_BINDIR}/hyperhdr/external/plugins")
 	else()
-		set(rpath_libs_dir "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/hyperhdr")
+		set(rpath_libs_dir "$ORIGIN/${LIBDIR_FROM_BINDIR}/hyperhdr")
 	endif()
 
 	set_target_properties(hyperhdr PROPERTIES
