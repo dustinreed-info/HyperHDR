@@ -4,15 +4,18 @@ set -eu
 H=$(cd "$(dirname "$0")/../.." && pwd)
 HB=$(realpath "$1")
 PB=$(realpath "$2")
+# A build that was given a ready-made flatc has none of its own.
+flatc="$HB/external/host_flatc/flatc"
+[ -x "$flatc" ] || flatc=$(sed -n 's/^FLATBUFFERS_FLATC_EXECUTABLE:[A-Z]*=//p' "$HB/CMakeCache.txt")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 git -C "$H" show fork-bundle-20261210-r2:include/flatbuffers/parser/hyperhdr_request.fbs | sed 's/namespace hyperhdrnet/namespace legacy/' > old.fbs
-"$HB/external/host_flatc/flatc" -c -o . old.fbs
+"$flatc" -c -o . old.fbs
 git -C "$H" show fork-bundle-20261212-r3:include/flatbuffers/parser/hyperhdr_request.fbs | sed 's/namespace hyperhdrnet/namespace previous/' > previous.fbs
-"$HB/external/host_flatc/flatc" -c -o . previous.fbs
+"$flatc" -c -o . previous.fbs
 git -C "$H" show fork-bundle-20261212-r4:include/flatbuffers/parser/hyperhdr_request.fbs | sed 's/namespace hyperhdrnet/namespace r4/' > r4.fbs
-"$HB/external/host_flatc/flatc" -c -o . r4.fbs
+"$flatc" -c -o . r4.fbs
 cat > send.c <<'C'
 #include <stdio.h>
 #include "hyperion_request_builder.h"
